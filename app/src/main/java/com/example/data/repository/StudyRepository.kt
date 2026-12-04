@@ -221,51 +221,9 @@ class StudyRepository(val appDao: AppDao) {
                 }
             } ?: throw java.io.IOException("Unable to open input stream for file URI: $uri")
 
-            onProgress("Gemini AI analyzing content for $subject...")
+            onProgress("Saved $cleanBaseName. Question extraction is unavailable, so no analysis was generated.")
 
-            val extractedQuestions = listOf(
-                "1. What are the key concepts covered in $baseTitle?",
-                "2. Explain the core architectural design or theoretical principles in $subject.",
-                "3. Differentiate main parameters and state variables in this unit.",
-                "4. Analyze the performance bounds, formulas, and real-world implementation cases."
-            )
-
-            val repeatedQuestions = listOf(
-                "Fundamental definitions and core principles in $subject (Appeared 4 times in university exams)",
-                "Comparison and performance analysis questions (Appeared 3 times in recent semester tests)"
-            )
-
-            val markCategories = mapOf(
-                "2" to listOf(
-                    "1. Define the fundamental term in $subject.",
-                    "2. State key formulas and constraints for $baseTitle."
-                ),
-                "5" to listOf(
-                    "3. Explain the primary architecture and working mechanism."
-                ),
-                "10" to emptyList<String>(),
-                "13" to listOf(
-                    "4. Derive or step through the complete execution procedure."
-                ),
-                "16" to listOf(
-                    "5. Comprehensive case study or design problem for $subject."
-                )
-            )
-
-            val importantQuestions = listOf(
-                "Core theoretical derivation in $subject",
-                "Practical implementation steps for $baseTitle",
-                "Key formulas, equations, and balance conditions"
-            )
-
-            val generatedAnswers = mapOf(
-                "1. What are the key concepts covered in $baseTitle?" to
-                        "This document focuses on core $subject concepts including fundamental definitions, design rules, and step-by-step analytical methods.",
-                "2. Explain the core architectural design or theoretical principles in $subject." to
-                        "Key principles revolve around optimal state representations, systemic efficiency, standard boundary conditions, and algorithmic control flow."
-            )
-
-            val paperEntity = QuestionPaperEntity(
+            val paperEntity = createUploadedQuestionPaper(
                 id = "qp_${System.currentTimeMillis()}_${(100..999).random()}",
                 fileName = baseTitle,
                 subject = subject,
@@ -276,14 +234,7 @@ class StudyRepository(val appDao: AppDao) {
                 fileType = detectedType,
                 fileSizeFormatted = formattedSize,
                 storagePath = destinationFile.absolutePath,
-                uploadDate = System.currentTimeMillis(),
-                isBookmarked = false,
-                isDownloaded = true,
-                extractedQuestionsJson = org.json.JSONArray(extractedQuestions).toString(),
-                repeatedQuestionsJson = org.json.JSONArray(repeatedQuestions).toString(),
-                markCategoriesJson = org.json.JSONObject(markCategories).toString(),
-                importantQuestionsJson = org.json.JSONArray(importantQuestions).toString(),
-                generatedAnswersJson = org.json.JSONObject(generatedAnswers).toString()
+                uploadDate = System.currentTimeMillis()
             )
 
             appDao.insertQuestionPaper(paperEntity)
@@ -352,9 +303,9 @@ class StudyRepository(val appDao: AppDao) {
         if (existingProfile == null) {
             val profile = UserProfileEntity(
                 name = "Student",
-                college = "Engineering College",
-                department = "Computer Science & Engineering",
-                semester = "Semester 5",
+                college = "Not set",
+                department = "Not set",
+                semester = "Not set",
                 semesterProgressPercent = 0,
                 streakDays = 0,
                 xpPoints = 0,
