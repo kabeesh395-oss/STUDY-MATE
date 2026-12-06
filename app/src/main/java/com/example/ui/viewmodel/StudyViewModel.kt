@@ -355,7 +355,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         viewModelScope.launch {
             _isProcessingUpload.value = true
-            _uploadProgressText.value = "Storing document in Firebase Storage & extracting text..."
+            _uploadProgressText.value = "Saving the study text locally..."
             delay(500)
 
             val fileId = "file_" + UUID.randomUUID().toString().take(6)
@@ -368,80 +368,52 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 fileName = if (title.isNotBlank()) "$title.${fileType.lowercase()}" else fileName,
                 fileType = fileType,
                 fileSizeFormatted = fileSizeFormatted,
-                storagePath = "gs://studymate-app.appspot.com/users/docs/$fileId",
+                storagePath = "",
                 extractedText = rawContent,
-                status = "SYNCD_FIRESTORE"
+                status = "UPLOADED"
             )
             repository.saveUploadedFile(uploadedFile)
-            authRepository.syncUploadedFileToFirestore(
-                fileId = fileId,
-                fileName = uploadedFile.fileName,
-                fileType = fileType,
-                fileSizeFormatted = fileSizeFormatted,
-                storagePath = uploadedFile.storagePath,
-                subjectId = subjectId,
-                unitId = unitId,
-                extractedText = rawContent
-            )
 
             _uploadProgressText.value = "Gemini AI extracting 50-word summary & key points..."
             val promptSummary = "Generate a concise 50-word executive summary for:\n\n$rawContent"
-            val summary = repository.generateAiResponse(promptSummary, "Summarize in under 50 words clearly.")
+            val summary = uploadedAiText(repository.generateAiResponse(promptSummary, "Summarize in under 50 words clearly."))
             delay(400)
 
             _uploadProgressText.value = "Generating definitions, formula sheet, mind maps & flowcharts..."
             val promptExplain = "Provide a detailed step-by-step breakdown and exam tips for:\n\n$rawContent"
-            val explanation = repository.generateAiResponse(promptExplain, "Provide a clear structured educational breakdown.")
+            val explanation = uploadedAiText(repository.generateAiResponse(promptExplain, "Provide a clear structured educational breakdown."))
 
             val keyPointsPrompt = "Extract 4 key bullet points directly from the following study material:\n\n$rawContent"
-            val keyPointsResp = repository.generateAiResponse(keyPointsPrompt, "Return 4 concise bullet points.")
+            val keyPointsResp = uploadedAiText(repository.generateAiResponse(keyPointsPrompt, "Return 4 concise bullet points."))
             val keyPointsList = keyPointsResp.lines().filter { it.isNotBlank() }.take(6)
-                .ifEmpty { listOf("Key takeaway from $title: " + summary.take(100)) }
 
             val defsPrompt = "Extract key definitions and technical terms from this content:\n\n$rawContent"
-            val defsResp = repository.generateAiResponse(defsPrompt, "Return terms and definitions in format 'Term: Definition'.")
+            val defsResp = uploadedAiText(repository.generateAiResponse(defsPrompt, "Return terms and definitions in format 'Term: Definition'."))
             val definitionsList = defsResp.lines().filter { it.isNotBlank() }.take(5)
-                .ifEmpty { listOf("Core Concept: $title") }
 
             val formulasPrompt = "Extract important formulas, equations, or laws from this content (if none, state core principles):\n\n$rawContent"
-            val formulasResp = repository.generateAiResponse(formulasPrompt, "Return formulas line by line.")
+            val formulasResp = uploadedAiText(repository.generateAiResponse(formulasPrompt, "Return formulas line by line."))
             val formulasList = formulasResp.lines().filter { it.isNotBlank() }.take(5)
-                .ifEmpty { listOf("Core Principle: Essential concepts from $title.") }
 
-            val flowchartList = listOf(
-                "[Start: $title]",
-                "  ├── Input Processing",
-                "  ├── Core Transformation",
-                "  └── [Output Result]"
-            )
-
-            val mindMapList = listOf(
-                if (title.isBlank()) "Study Material" else title,
-                "Core Principles",
-                "Key Formulas & Definitions",
-                "Process Flowchart",
-                "Exam Questions & Viva"
-            )
+            val flowchartList = emptyList<String>()
+            val mindMapList = emptyList<String>()
 
             val vivaPrompt = "Generate 3 viva voce interview questions and answers based on this text:\n\n$rawContent"
-            val vivaResp = repository.generateAiResponse(vivaPrompt, "Format as Q: ... -> A: ... line by line.")
+            val vivaResp = uploadedAiText(repository.generateAiResponse(vivaPrompt, "Format as Q: ... -> A: ... line by line."))
             val vivaQuestionsList = vivaResp.lines().filter { it.isNotBlank() }.take(5)
-                .ifEmpty { listOf("Q: Explain $title -> A: " + summary.take(120)) }
 
-            val shortQs = listOf("2 Marks: Explain the fundamental concept of $title.")
-            val mediumQs = listOf("5 Marks: Describe the architecture and key features of $title.")
-            val longQs = listOf("13/16 Marks: Detailed step-by-step analysis and derivation for $title based on uploaded study material.")
+            val shortQs = emptyList<String>()
+            val mediumQs = emptyList<String>()
+            val longQs = emptyList<String>()
 
             val mcqsPrompt = "Generate 2 multiple choice questions (with options A, B, C, D and correct answer) from:\n\n$rawContent"
-            val mcqsResp = repository.generateAiResponse(mcqsPrompt, "Return clear multiple choice questions with correct answer.")
+            val mcqsResp = uploadedAiText(repository.generateAiResponse(mcqsPrompt, "Return clear multiple choice questions with correct answer."))
             val mcqsList = mcqsResp.lines().filter { it.isNotBlank() }.take(8)
-                .ifEmpty { listOf("Q1: What is the main topic of this material?\nA) $title\nB) Unknown\nCorrect: A") }
 
-            val revisionNotesText = "### 📌 Quick Revision Sheet for $title\n\n" +
-                    "• **Key Summary:** $summary\n\n" +
-                    "• **Must-Remember Formulas:** ${formulasList.joinToString(" | ")}\n\n" +
-                    "• **Viva Quick-Fire:** Focus on definitions and boundary conditions during practical lab evaluation.\n\n" +
-                    "• **Exam Strategy:** Draw labeled block diagrams first to secure partial marks on 13/16-mark questions."
+            val revisionNotesText = listOfNotNull(
+                summary.takeIf { it.isNotBlank() }?.let { "Quick Revision Sheet for $title\n\nSummary: $it" },
+                formulasList.takeIf { it.isNotEmpty() }?.let { "Formulas from provided text: ${it.joinToString(" | ")}" }
+            ).joinToString("\n\n")
 
             val newNote = StudyNoteEntity(
                 id = noteId,
@@ -461,11 +433,11 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 longQuestionsJson = JSONArray(longQs).toString(),
                 mcqsJson = JSONArray(mcqsList).toString(),
                 revisionNotes = revisionNotesText,
-                examTips = "Draw labeled block diagrams and write clear bullet points for 13 & 16-mark university questions.",
-                commonMistakes = "Avoid omitting formula symbols or skipping step-by-step derivations.",
+                examTips = "",
+                commonMistakes = "",
                 difficulty = "Medium",
                 estimatedMinutes = 15,
-                confidenceScore = 90
+                confidenceScore = 0
             )
 
             repository.saveNote(newNote)
@@ -481,58 +453,8 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 revisionNotes = revisionNotesText
             )
 
-            _uploadProgressText.value = "Generating auto-flashcards & MCQ quizzes..."
+            _uploadProgressText.value = "Finishing generated notes..."
             delay(400)
-
-            // Automatically generate flashcards
-            val fc1Id = "fc_" + UUID.randomUUID().toString().take(6)
-            val fc2Id = "fc_" + UUID.randomUUID().toString().take(6)
-            val newFlashcards = listOf(
-                FlashcardEntity(
-                    id = fc1Id,
-                    subjectId = subjectId,
-                    unitId = unitId,
-                    question = "What is the primary definition of ${newNote.title}?",
-                    answer = summary,
-                    isBookmarked = false,
-                    reviewStatus = "NEW"
-                ),
-                FlashcardEntity(
-                    id = fc2Id,
-                    subjectId = subjectId,
-                    unitId = unitId,
-                    question = "What is the key exam tip for ${newNote.title}?",
-                    answer = newNote.examTips,
-                    isBookmarked = true,
-                    reviewStatus = "NEW"
-                )
-            )
-            repository.saveFlashcards(newFlashcards)
-            newFlashcards.forEach { fc ->
-                authRepository.syncFlashcardToFirestore(
-                    flashcardId = fc.id,
-                    subjectId = fc.subjectId,
-                    unitId = fc.unitId,
-                    question = fc.question,
-                    answer = fc.answer,
-                    reviewStatus = fc.reviewStatus
-                )
-            }
-
-            // Automatically generate quiz questions
-            val newQuiz = listOf(
-                QuizQuestionEntity(
-                    id = "qq_" + UUID.randomUUID().toString().take(6),
-                    subjectId = subjectId,
-                    unitId = unitId,
-                    question = "Which formula applies to ${newNote.title}?",
-                    type = "MCQ",
-                    optionsJson = JSONArray(listOf(formulasList.first(), "O(N^3)", "E=mc^2", "None")).toString(),
-                    correctAnswer = formulasList.first(),
-                    explanation = "Directly derived from uploaded study material formula sheet."
-                )
-            )
-            repository.saveQuizQuestions(newQuiz)
 
             // Sync user progress
             val currentProfile = userProfile.value ?: UserProfileEntity()
@@ -919,4 +841,10 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+}
+
+private fun uploadedAiText(response: String): String = when {
+    response.startsWith("Unable to connect to the AI model") -> ""
+    response.startsWith("I apologize, but I couldn't generate a response") -> ""
+    else -> response
 }

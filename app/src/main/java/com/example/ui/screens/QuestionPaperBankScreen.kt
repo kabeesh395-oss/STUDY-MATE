@@ -224,7 +224,7 @@ fun QuestionPaperBankScreen(
                             color = PrimaryText
                         )
                         Text(
-                            text = "${filteredPapers.size} papers available • Gemini AI Analyzed",
+                            text = "${filteredPapers.size} saved papers",
                             style = MaterialTheme.typography.bodySmall,
                             color = SecondaryText,
                             fontSize = 11.sp
@@ -437,7 +437,7 @@ fun QuestionPaperBankScreen(
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
-                            Text("Gemini AI Analyzing Paper...", color = ElectricBlue, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text("Saving paper offline...", color = ElectricBlue, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             Text(uploadProgressText, color = SecondaryText, fontSize = 11.sp)
                         }
                     }
@@ -468,7 +468,7 @@ fun QuestionPaperBankScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Tap 'Upload Paper' to add IA, Model, or Semester papers for instant Gemini AI question extraction & analysis.",
+                            text = "Upload IA, Model, or Semester papers to keep them available offline. Question extraction is not currently available.",
                             style = MaterialTheme.typography.bodySmall,
                             color = SecondaryText,
                             fontSize = 12.sp
@@ -1171,18 +1171,17 @@ fun PaperDetailViewerModal(
 
                             // Fallback if mark categories empty
                             if (markCategories.values.all { it.isEmpty() }) {
-                                items(questionsList) { qText ->
+                                if (questionsList.isEmpty()) {
+                                    item {
+                                        Text("No questions have been extracted from this file.", color = SecondaryText, fontSize = 12.sp)
+                                    }
+                                } else items(questionsList) { qText ->
                                     GlassCard(
                                         modifier = Modifier.fillMaxWidth(),
                                         backgroundColor = CardDark,
                                         borderColor = GlassBorder
                                     ) {
-                                        Text(
-                                            text = qText,
-                                            color = PrimaryText,
-                                            fontSize = 12.sp,
-                                            modifier = Modifier.padding(10.dp)
-                                        )
+                                        Text(qText, color = PrimaryText, fontSize = 12.sp, modifier = Modifier.padding(10.dp))
                                     }
                                 }
                             }
@@ -1223,14 +1222,7 @@ fun PaperDetailViewerModal(
                             // AI Important Questions
                             if (importantQuestions.isEmpty()) {
                                 item {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(vertical = 16.dp)
-                                    ) {
-                                        BrandedLoadingIndicator(size = 28.dp, strokeWidth = 2.dp, logoSize = 14.dp)
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Text("AI important questions generating...", color = SecondaryText, fontSize = 12.sp)
-                                    }
+                                    Text("No AI important questions were generated for this file.", color = SecondaryText, fontSize = 12.sp)
                                 }
                             } else {
                                 items(importantQuestions) { impText ->
@@ -1261,14 +1253,7 @@ fun PaperDetailViewerModal(
                             // Model Answers
                             if (generatedAnswers.isEmpty()) {
                                 item {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(vertical = 16.dp)
-                                    ) {
-                                        BrandedLoadingIndicator(size = 28.dp, strokeWidth = 2.dp, logoSize = 14.dp)
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Text("Model answers generating from study materials...", color = SecondaryText, fontSize = 12.sp)
-                                    }
+                                    Text("No model answers were generated for this file.", color = SecondaryText, fontSize = 12.sp)
                                 }
                             } else {
                                 items(generatedAnswers.entries.toList()) { entry ->

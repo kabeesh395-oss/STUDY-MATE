@@ -63,7 +63,7 @@ data class UploadedFileEntity(
     val storagePath: String = "",
     val extractedText: String = "",
     val uploadedAt: Long = System.currentTimeMillis(),
-    val status: String = "UPLOADED" // "UPLOADED", "PROCESSED", "SYNCD_FIRESTORE"
+    val status: String = "UPLOADED" // "UPLOADED" or "PROCESSED"
 )
 
 @Entity(tableName = "flashcards")
@@ -105,9 +105,9 @@ data class ChatMessageEntity(
 data class UserProfileEntity(
     @PrimaryKey val id: Int = 1,
     val name: String = "Student",
-    val college: String = "Engineering College",
-    val department: String = "Computer Science & Engineering",
-    val semester: String = "Semester 5",
+    val college: String = "Not set",
+    val department: String = "Not set",
+    val semester: String = "Not set",
     val semesterProgressPercent: Int = 0,
     val streakDays: Int = 0,
     val xpPoints: Int = 0,
@@ -123,9 +123,9 @@ data class QuestionPaperEntity(
     val fileName: String,
     val subject: String,
     val examType: String, // "IA 1", "IA 2", "IA 3", "Model Exam", "Semester Exam", "University Previous Year Papers"
-    val academicYear: String = "2024-2025",
-    val department: String = "Computer Science & Engineering",
-    val semester: String = "Semester 5",
+    val academicYear: String = "Not set",
+    val department: String = "Not set",
+    val semester: String = "Not set",
     val fileType: String = "PDF", // "PDF", "IMAGE", "DOCX"
     val fileSizeFormatted: String = "1.2 MB",
     val storagePath: String = "",

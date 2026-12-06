@@ -160,21 +160,26 @@ fun UploadNotesScreen(
     ) { uris ->
         if (uris.isNotEmpty()) {
             val newStaged = uris.mapIndexed { index, uri ->
-                val fileName = uri.lastPathSegment?.substringAfterLast("/") ?: "Document_${index + 1}.pdf"
-                var extractedText = ""
+                var fileName = "Document_${index + 1}"
                 try {
-                    context.contentResolver.openInputStream(uri)?.use { stream ->
-                        val bytes = stream.readBytes()
-                        val text = String(bytes, Charsets.UTF_8)
-                        if (text.isNotBlank() && text.none { it.code == 0 }) {
-                            extractedText = text.take(5000)
+                    context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                        val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                        if (cursor.moveToFirst() && nameIndex >= 0 && !cursor.isNull(nameIndex)) {
+                            fileName = cursor.getString(nameIndex)
                         }
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
                 }
-                if (extractedText.isBlank()) {
-                    extractedText = "Uploaded file: $fileName. Document attached for processing and AI analysis."
+                var extractedText = ""
+                if (fileName.endsWith(".txt", ignoreCase = true)) {
+                    try {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                            extractedText = reader.readText().take(5000)
+                        }
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
                 }
 
                 StagedFile(
@@ -183,7 +188,13 @@ fun UploadNotesScreen(
                     else if (fileName.endsWith(".docx", ignoreCase = true) || fileName.endsWith(".doc", ignoreCase = true)) "DOCX"
                     else if (fileName.endsWith(".txt", ignoreCase = true)) "TXT"
                     else "PDF",
-                    sizeFormatted = "1.5 MB",
+                sizeFormatted = try {
+                    context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
+                        "%.0f KB".format((descriptor.statSize / 1024.0).coerceAtLeast(1.0))
+                    } ?: "Unknown size"
+                } catch (_: Exception) {
+                    "Unknown size"
+                },
                     uri = uri,
                     sampleText = extractedText
                 )
@@ -192,8 +203,8 @@ fun UploadNotesScreen(
             if (title.isBlank() && newStaged.isNotEmpty()) {
                 title = newStaged.first().name.substringBeforeLast(".")
             }
-            if (noteContent.isBlank() && newStaged.isNotEmpty()) {
-                noteContent = newStaged.joinToString("\n\n") { it.sampleText }
+            if (noteContent.isBlank() && newStaged.any { it.sampleText.isNotBlank() }) {
+                noteContent = newStaged.map { it.sampleText }.filter { it.isNotBlank() }.joinToString("\n\n")
             }
         }
     }
@@ -202,15 +213,7 @@ fun UploadNotesScreen(
         contract = ActivityResultContracts.TakePicturePreview()
     ) { bitmap ->
         if (bitmap != null) {
-            val newScan = StagedFile(
-                name = "CameraScan_${System.currentTimeMillis().toString().takeLast(4)}.jpg",
-                type = "CAMERA",
-                sizeFormatted = "2.4 MB",
-                sampleText = "Scanned notes photo attached. Ready for AI processing and analysis."
-            )
-            stagedFiles = stagedFiles + newScan
-            if (title.isBlank()) title = "Handwritten Notes Scan"
-            noteContent = if (noteContent.isBlank()) newScan.sampleText else "$noteContent\n\n${newScan.sampleText}"
+            Toast.makeText(context, "Camera OCR is not available yet. Paste recognized text to generate notes.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -249,7 +252,7 @@ fun UploadNotesScreen(
                             color = PrimaryText
                         )
                         Text(
-                            text = "PDF • PPT • DOCX • Camera Scan • Firebase Storage",
+                            text = "Text notes • Plain text import • Manual text for other formats",
                             style = MaterialTheme.typography.bodyMedium,
                             color = SecondaryText,
                             fontSize = 12.sp
@@ -310,16 +313,7 @@ fun UploadNotesScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable {
-                        if (stagedFiles.isEmpty()) {
-                            stagedFiles = listOf(
-                                StagedFile("Unit_3_Neural_Networks.pdf", "PDF", "2.1 MB", sampleText = "Artificial Neural Networks (ANNs) backpropagation algorithm step-by-step."),
-                                StagedFile("Handwritten_Diagrams.jpg", "CAMERA", "1.8 MB", sampleText = "[OCR]: Convolutional layers, pooling filters, and dense classification layers.")
-                            )
-                            title = "Unit 3 Deep Learning & Neural Networks"
-                            noteContent = "Artificial Neural Networks (ANNs) derive gradients via backpropagation. Softmax loss calculates multi-class cross-entropy probabilities."
-                        } else {
-                            docPickerLauncher.launch("*/*")
-                        }
+                        docPickerLauncher.launch("*/*")
                     },
                 backgroundColor = SurfaceDark,
                 borderColor = ElectricBlue.copy(alpha = 0.5f)
@@ -345,7 +339,7 @@ fun UploadNotesScreen(
                         fontSize = 14.sp
                     )
                     Text(
-                        text = "Supports PDF, PPT, DOCX, TXT, Images & Camera OCR Scans",
+                        text = "Only plain text files are extracted automatically. Other formats and camera OCR are not available yet; paste their text below.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = SecondaryText,
                         fontSize = 11.sp
@@ -428,7 +422,7 @@ fun UploadNotesScreen(
 
             // Text Inputs
             Text(
-                text = "2. Title & Extracted Content",
+                text = "2. Title & Study Text",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = ElectricBlueLight,
@@ -450,7 +444,7 @@ fun UploadNotesScreen(
             OutlinedTextField(
                 value = noteContent,
                 onValueChange = { noteContent = it },
-                label = { Text("Extracted / Pasted Content Text", color = SecondaryText) },
+                label = { Text("Plain text or pasted study content", color = SecondaryText) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(140.dp)
@@ -481,7 +475,7 @@ fun UploadNotesScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "Processing Smart Notes & Upload...",
+                                    text = "Generating Smart Notes...",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = PrimaryText,
@@ -509,12 +503,10 @@ fun UploadNotesScreen(
             } else {
                 Button(
                     onClick = {
-                        val finalContent = if (noteContent.isNotBlank()) noteContent
-                        else if (stagedFiles.isNotEmpty()) stagedFiles.joinToString("\n\n") { it.sampleText }
-                        else ""
+                        val finalContent = noteContent
 
                         if (finalContent.isBlank()) {
-                            Toast.makeText(context, "Please enter note text or select a document to process.", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "No text was extracted. Paste the study text before generating notes.", Toast.LENGTH_SHORT).show()
                             return@Button
                         }
 
@@ -541,7 +533,7 @@ fun UploadNotesScreen(
                     Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Generate AI Smart Notes & Upload",
+                        text = "Generate Smart Notes from Text",
                         color = PrimaryText,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp
@@ -558,7 +550,7 @@ fun UploadNotesScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "3. Stored Files (Firebase Storage & Firestore)",
+                    text = "3. Stored Files (on this device)",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = ElectricBlueLight,
@@ -592,7 +584,7 @@ fun UploadNotesScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Uploaded files will be synced securely to Firestore & Firebase Storage.",
+                            text = "Study text is kept in the local database. File parsing, camera OCR, and cloud file storage are not available in this flow.",
                             color = SecondaryText.copy(alpha = 0.7f),
                             fontSize = 11.sp
                         )
@@ -692,23 +684,22 @@ fun UploadNotesScreen(
                             1 -> { // Key Points
                                 SectionHeader("Key Points Extracted", Icons.Default.Check)
                                 val keyPoints = parseJsonArray(note.keyPointsJson)
-                                keyPoints.forEach { point ->
-                                    BulletItem(text = point)
-                                }
+                                if (keyPoints.isEmpty()) Text("No key points were generated for this note.", color = SecondaryText)
+                                else keyPoints.forEach { point -> BulletItem(text = point) }
                             }
 
                             2 -> { // Definitions
                                 SectionHeader("Important Definitions", Icons.Default.Description)
                                 val defs = parseJsonArray(note.definitionsJson)
-                                defs.forEach { def ->
-                                    BulletItem(text = def)
-                                }
+                                if (defs.isEmpty()) Text("No definitions were generated for this note.", color = SecondaryText)
+                                else defs.forEach { def -> BulletItem(text = def) }
                             }
 
                             3 -> { // Formulas
                                 SectionHeader("Formula Sheet", Icons.Default.AutoAwesome)
                                 val formulas = parseJsonArray(note.formulasJson)
-                                formulas.forEach { formula ->
+                                if (formulas.isEmpty()) Text("No formulas were extracted from this note.", color = SecondaryText)
+                                else formulas.forEach { formula ->
                                     Card(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -728,13 +719,14 @@ fun UploadNotesScreen(
 
                             4 -> { // Flowchart
                                 SectionHeader("Algorithmic Flowchart", Icons.Default.AutoAwesome)
-                                StructureBox(text = "Start -> Input Data -> Neural Processing -> Softmax Output -> End")
+                                Text("No flowchart was generated for this note.", color = SecondaryText)
                             }
 
                             5 -> { // Mind Map
                                 SectionHeader("Interactive Mind Map", Icons.Default.Psychology)
                                 val nodes = parseJsonArray(note.mindMapNodesJson)
-                                nodes.forEachIndexed { i, node ->
+                                if (nodes.isEmpty()) Text("No mind map was generated for this note.", color = SecondaryText)
+                                else nodes.forEachIndexed { i, node ->
                                     Row(
                                         modifier = Modifier.padding(vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically
@@ -759,24 +751,23 @@ fun UploadNotesScreen(
                             6 -> { // Viva Qs
                                 SectionHeader("Viva Voce Questions", Icons.Default.QuestionAnswer)
                                 val viva = parseJsonArray(note.vivaQuestionsJson)
-                                viva.forEach { q ->
-                                    BulletItem(text = q)
-                                }
+                                if (viva.isEmpty()) Text("No viva questions were generated for this note.", color = SecondaryText)
+                                else viva.forEach { q -> BulletItem(text = q) }
                             }
 
                             7 -> { // 2 & 5 Marks
                                 SectionHeader("Short Questions (2 & 5 Marks)", Icons.Default.Quiz)
                                 val shortQs = parseJsonArray(note.shortQuestionsJson)
                                 val medQs = parseJsonArray(note.mediumQuestionsJson)
-                                (shortQs + medQs).forEach { q ->
-                                    BulletItem(text = q)
-                                }
+                                if (shortQs.isEmpty() && medQs.isEmpty()) Text("No mark-based questions were generated for this note.", color = SecondaryText)
+                                else (shortQs + medQs).forEach { q -> BulletItem(text = q) }
                             }
 
                             8 -> { // 13 & 16 Marks
                                 SectionHeader("University Exam 13 & 16 Mark Master Questions", Icons.Default.MenuBook)
                                 val longQs = parseJsonArray(note.longQuestionsJson)
-                                longQs.forEach { q ->
+                                if (longQs.isEmpty()) Text("No long-answer questions were generated for this note.", color = SecondaryText)
+                                else longQs.forEach { q ->
                                     Text(
                                         text = q,
                                         style = MaterialTheme.typography.bodyMedium,
@@ -789,15 +780,14 @@ fun UploadNotesScreen(
                             9 -> { // MCQs
                                 SectionHeader("Multiple Choice Questions (MCQs)", Icons.Default.Quiz)
                                 val mcqs = parseJsonArray(note.mcqsJson)
-                                mcqs.forEach { mcq ->
-                                    BulletItem(text = mcq)
-                                }
+                                if (mcqs.isEmpty()) Text("No MCQs were generated for this note.", color = SecondaryText)
+                                else mcqs.forEach { mcq -> BulletItem(text = mcq) }
                             }
 
                             10 -> { // Revision Notes
                                 SectionHeader("Quick Revision Notes", Icons.Default.Description)
                                 Text(
-                                    text = note.revisionNotes.ifBlank { "Revision sheet generated." },
+                                    text = note.revisionNotes.ifBlank { "No revision notes were generated for this note." },
                                     color = PrimaryText,
                                     fontSize = 13.sp,
                                     lineHeight = 20.sp
@@ -850,7 +840,7 @@ fun UploadNotesScreen(
         AlertDialog(
             onDismissRequest = { fileToDelete = null },
             title = { Text("Delete Uploaded File", color = PrimaryText) },
-            text = { Text("Are you sure you want to delete '${file.fileName}' from local storage and Firestore?", color = SecondaryText) },
+            text = { Text("Are you sure you want to delete '${file.fileName}' from this device?", color = SecondaryText) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -917,7 +907,7 @@ fun UploadedFileItemCard(
                         fontSize = 13.sp
                     )
                     Text(
-                        text = "${file.fileType} • ${file.fileSizeFormatted} • Synced to Firestore",
+                        text = "${file.fileType} • ${file.fileSizeFormatted} • Saved locally",
                         style = MaterialTheme.typography.labelSmall,
                         color = SecondaryText,
                         fontSize = 10.sp
