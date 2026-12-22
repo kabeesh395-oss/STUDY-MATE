@@ -349,9 +349,9 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         rawContent: String,
         subjectId: String,
         unitId: String,
-        fileType: String = "PDF",
-        fileName: String = "Document.pdf",
-        fileSizeFormatted: String = "1.2 MB"
+        fileType: String = "TXT",
+        fileName: String = "Document.txt",
+        fileSizeFormatted: String = "${rawContent.toByteArray(Charsets.UTF_8).size} bytes"
     ) {
         viewModelScope.launch {
             _isProcessingUpload.value = true
