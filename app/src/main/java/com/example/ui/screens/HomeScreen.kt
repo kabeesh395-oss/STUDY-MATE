@@ -84,6 +84,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -130,6 +131,11 @@ fun HomeScreen(
 
     val displayName = userProfile?.name?.trim()?.takeIf { it.isNotBlank() } ?: "Student"
     val colors = MaterialTheme.colorScheme
+    val animatedProgress by animateFloatAsState(
+        targetValue = (userProfile?.semesterProgressPercent ?: 0).coerceIn(0, 100) / 100f,
+        animationSpec = tween(450, easing = FastOutSlowInEasing),
+        label = "semesterProgress"
+    )
 
     Box(
         modifier = modifier
@@ -292,8 +298,23 @@ fun HomeScreen(
                     backgroundColor = colors.primaryContainer,
                     borderColor = colors.outline
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .background(Brush.linearGradient(listOf(
+                                colors.primaryContainer,
+                                lerp(colors.primaryContainer, colors.primary, 0.12f)
+                            )))
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+                                .background(colors.onPrimaryContainer.copy(alpha = 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Book, contentDescription = null,
+                                tint = colors.onPrimaryContainer, modifier = Modifier.size(24.dp))
+                        }
                         Text("Make your notes work for you",
                             style = MaterialTheme.typography.titleLarge,
                             color = colors.onPrimaryContainer, fontWeight = FontWeight.Bold)
@@ -330,7 +351,7 @@ fun HomeScreen(
                             Text("Semester progress", style = MaterialTheme.typography.bodyMedium,
                                 color = colors.onSurfaceVariant)
                             androidx.compose.material3.LinearProgressIndicator(
-                                progress = { (userProfile?.semesterProgressPercent ?: 0).coerceIn(0, 100) / 100f },
+                                progress = { animatedProgress },
                                 modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape)
                             )
                             Text("${(userProfile?.semesterProgressPercent ?: 0).coerceIn(0, 100)}% complete",
