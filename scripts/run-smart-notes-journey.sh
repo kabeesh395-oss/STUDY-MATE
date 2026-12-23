@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-bash scripts/capture-android-dashboard.sh "$1" "$3"
+[[ "${CI:-}" == "true" && "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == "1" ]]
+adb install -r -g "$1"
 adb install -r -t "$2"
 adb shell pm grant com.aistudio.studymate.ai.app android.permission.POST_NOTIFICATIONS
 adb shell input keyevent KEYCODE_WAKEUP
@@ -14,3 +15,4 @@ if ! grep -F 'OK (2 tests)' "$3/smart-notes-save.log"; then
   adb shell cat /sdcard/studymate-journey-state.xml > "$3/smart-notes-state.xml" || true
   exit 1
 fi
+bash scripts/capture-android-dashboard.sh "$1" "$3"
