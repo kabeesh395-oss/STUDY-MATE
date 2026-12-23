@@ -467,11 +467,15 @@ fun AiChatScreen(
                             context.startActivity(Intent.createChooser(shareIntent, "Share AI Response"))
                         },
                         onSaveToNotes = {
-                            viewModel.saveChatMessageToNotes(
-                                title = "AI Note: " + msg.message.take(30).replace("\n", " "),
-                                content = msg.message
-                            )
-                            Toast.makeText(context, "Saved to Study Notes!", Toast.LENGTH_SHORT).show()
+                            viewModel.saveChatMessageToNotes(msg) { result ->
+                                val status = result.fold(
+                                    onSuccess = { created ->
+                                        if (created) "Saved to Study Notes!" else "Already in Study Notes."
+                                    },
+                                    onFailure = { "Couldn’t save this reply. Try again." }
+                                )
+                                Toast.makeText(context, status, Toast.LENGTH_SHORT).show()
+                            }
                         }
                     )
                 }

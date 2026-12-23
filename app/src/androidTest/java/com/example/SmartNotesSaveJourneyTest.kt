@@ -5,6 +5,8 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.room.withTransaction
+import com.example.data.local.entities.ChatMessageEntity
+import kotlinx.coroutines.flow.first
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.data.local.AppDatabase
 import com.example.ui.viewmodel.StudyViewModel
@@ -23,11 +25,12 @@ class SmartNotesSaveJourneyTest {
         val title = "Synthetic StudyMate QA " + UUID.randomUUID().toString().take(8)
         val text = "A plant uses light energy to turn water and carbon dioxide into sugars."
         val context = app.activity.applicationContext
+        val operationId = UUID.randomUUID().toString()
         lateinit var model: StudyViewModel
         app.activityRule.scenario.onActivity {
             model = ViewModelProvider(it)[StudyViewModel::class.java]
-            model.processUpload(title, text, "synthetic-subject", "synthetic-unit")
-            model.processUpload(title, text, "synthetic-subject", "synthetic-unit")
+            model.processUpload(title, text, "synthetic-subject", "synthetic-unit", operationId)
+            model.processUpload(title, text, "synthetic-subject", "synthetic-unit", operationId)
         }
         app.waitUntil(30_000) {
             !model.isProcessingUpload.value &&
@@ -36,21 +39,56 @@ class SmartNotesSaveJourneyTest {
         drainDatabase(context)
         expectOneSavedPair(context, title)
         app.activityRule.scenario.recreate()
-        expectOneSavedPair(context, title)
+        val dao = AppDatabase.getInstance(context).appDao()
+        runBlocking {
+            val file = dao.getAllUploadedFiles().first().single { it.id == "file_$operationId" }
+            dao.updateUploadedFile(file.copy(fileName = "Renamed $title.txt"))
+        }
+        app.activityRule.scenario.onActivity {
+            model = ViewModelProvider(it)[StudyViewModel::class.java]
+            model.processUpload(title, text, "synthetic-subject", "synthetic-unit", operationId)
+        }
+        app.waitUntil(15_000) { !model.isProcessingUpload.value }
+        drainDatabase(context)
+        assertEquals("no second note across retries", 1, rowCount(context, "study_notes", "title", title))
+        assertEquals("no regenerated upload after rename", 0, rowCount(context, "uploaded_files", "fileName", "$title.txt"))
+        assertEquals("rename survives retry", 1, rowCount(context, "uploaded_files", "fileName", "Renamed $title.txt"))
     }
 
     @Test fun sameChatReplySavedTwiceBecomesOneNote() {
         val text = "Synthetic astronomy QA " + UUID.randomUUID()
         val context = app.activity.applicationContext
+        val dao = AppDatabase.getInstance(context).appDao()
+        val reply = runBlocking {
+            dao.insertChatMessage(ChatMessageEntity(sender = "AI", message = text))
+            dao.getAllChatMessages().first().single { it.message == text }
+        }
         app.activityRule.scenario.onActivity {
             val model = ViewModelProvider(it)[StudyViewModel::class.java]
-            model.saveChatMessageToNotes(title = "Synthetic AI note", content = text)
-            model.saveChatMessageToNotes(title = "Synthetic AI note", content = text)
+            model.saveChatMessageToNotes(reply)
+            model.saveChatMessageToNotes(reply)
         }
         app.waitUntil(15_000) { rowCount(context, "study_notes", "rawText", text) > 0 }
         drainDatabase(context)
         app.activityRule.scenario.recreate()
         assertEquals("one note from the same chat reply", 1, rowCount(context, "study_notes", "rawText", text))
+    }
+
+    @Test fun newDraftWithSameTitleAndTextIsNotSilentlyDropped() {
+        val title = "Intentional second synthetic note " + UUID.randomUUID()
+        val text = "Same text in two intentionally separate drafts."
+        val context = app.activity.applicationContext
+        lateinit var model: StudyViewModel
+        for (total in 1..2) {
+            app.activityRule.scenario.onActivity {
+                model = ViewModelProvider(it)[StudyViewModel::class.java]
+                model.processUpload(title, text, "synthetic-subject", "synthetic-unit", UUID.randomUUID().toString())
+            }
+            app.waitUntil(15_000) {
+                !model.isProcessingUpload.value && rowCount(context, "study_notes", "title", title) == total
+            }
+        }
+        assertEquals(2, rowCount(context, "uploaded_files", "fileName", "$title.txt"))
     }
 
     private fun expectOneSavedPair(context: Context, title: String) {

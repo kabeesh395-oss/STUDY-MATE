@@ -86,6 +86,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -132,9 +133,11 @@ fun UploadNotesScreen(
     var title by remember { mutableStateOf("") }
     var noteContent by remember { mutableStateOf("") }
     var selectedType by remember { mutableStateOf("PDF") }
+    val saveOperationId = rememberSaveable { java.util.UUID.randomUUID().toString() }
 
     val isProcessing by viewModel.isProcessingUpload.collectAsState()
     val progressText by viewModel.uploadProgressText.collectAsState()
+    val saveError by viewModel.uploadSaveError.collectAsState()
     val selectedSubject by viewModel.selectedSubject.collectAsState()
     val selectedUnit by viewModel.selectedUnit.collectAsState()
     val subjects by viewModel.subjects.collectAsState()
@@ -167,14 +170,18 @@ fun UploadNotesScreen(
         contract = ActivityResultContracts.GetMultipleContents()
     ) { uris ->
         if (uris.isNotEmpty() && !importing) {
-            if (uris.size + stagedFiles.size > 5) {
+            val stagedUris = stagedFiles.mapNotNull { it.uri }.toSet()
+            val newUris = uris.distinct().filterNot { it in stagedUris }
+            if (newUris.isEmpty()) {
+                Toast.makeText(context, "These files are already selected.", Toast.LENGTH_SHORT).show()
+            } else if (newUris.size + stagedFiles.size > 5) {
                 Toast.makeText(context, "Select up to five files at a time.", Toast.LENGTH_LONG).show()
             } else {
                 importing = true
                 importScope.launch {
                     try {
                         val newStaged = withContext(Dispatchers.IO) {
-                            uris.mapIndexed { index, uri ->
+                            newUris.mapIndexed { index, uri ->
                                 var fileName = "Document_${index + 1}"
                                 try {
                                     context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
@@ -256,7 +263,7 @@ fun UploadNotesScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
-                        onClick = { viewModel.navigateTo("SUBJECT_DETAIL") },
+                        onClick = { viewModel.returnFromUpload() },
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(CardDark)
@@ -539,6 +546,7 @@ fun UploadNotesScreen(
                             rawContent = finalContent,
                             subjectId = defaultSubjectId,
                             unitId = defaultUnitId,
+                            operationId = saveOperationId,
                             fileType = "TXT",
                             fileName = "$finalTitle.txt",
                             fileSizeFormatted = "${finalContent.toByteArray(Charsets.UTF_8).size} bytes"
@@ -563,6 +571,11 @@ fun UploadNotesScreen(
             }
 
             Spacer(modifier = Modifier.height(28.dp))
+
+            saveError?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.fillMaxWidth())
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
             // Stored & Synced Uploaded Files Manager
             Row(

@@ -66,6 +66,15 @@ class StudyRepository(val appDao: AppDao) {
         appDao.insertNote(note)
     }
 
+    suspend fun saveNoteIfAbsent(note: StudyNoteEntity): Boolean = appDao.insertNoteIfAbsent(note) != -1L
+
+    suspend fun saveSmartNotesDraft(note: StudyNoteEntity, file: UploadedFileEntity): Boolean =
+        appDao.insertSmartNotesDraft(note, file)
+
+    suspend fun updateNote(note: StudyNoteEntity) = appDao.updateNote(note)
+
+    fun hasFreeAiSession(): Boolean = OpenRouterFreeClient.hasValidApiKey()
+
     suspend fun saveUploadedFile(file: UploadedFileEntity) {
         appDao.insertUploadedFile(file)
     }
