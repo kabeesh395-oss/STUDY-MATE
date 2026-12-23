@@ -4,7 +4,7 @@ on:
   push:
     branches: [ "main", "master" ]
   pull_request:
-    branches: [ "main", "master" ]
+    branches: [ "main", "master", "fix/bounded-office-text-import" ]
   workflow_dispatch:
 
 permissions:
@@ -69,13 +69,19 @@ jobs:
       run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
 
     - name: Build Debug APK with Gradle
-      run: ./gradlew assembleDebug --stacktrace
+      run: ./gradlew assembleDebug assembleDebugAndroidTest --stacktrace
 
     - name: Upload Debug APK
       uses: actions/upload-artifact@v4
       with:
         name: app-debug
         path: app/build/outputs/apk/debug/*.apk
+
+    - name: Upload Android journey test APK
+      uses: actions/upload-artifact@v4
+      with:
+        name: app-android-tests
+        path: app/build/outputs/apk/androidTest/debug/*.apk
 
   screenshots:
     name: StudyMate real emulator screenshots
@@ -91,6 +97,12 @@ jobs:
       with:
         name: app-debug
         path: downloaded-apk
+
+    - name: Download Android journey test APK
+      uses: actions/download-artifact@v4
+      with:
+        name: app-android-tests
+        path: downloaded-test-apk
 
     - name: Enable KVM if available
       shell: bash
@@ -111,13 +123,15 @@ jobs:
         emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -cores 2 -memory 2048
         emulator-boot-timeout: 600000
         disable-animations: true
-        script: bash scripts/capture-android-dashboard.sh downloaded-apk/app-debug.apk "$RUNNER_TEMP/studymate-screenshots"
+        script: bash scripts/run-smart-notes-journey.sh downloaded-apk/app-debug.apk downloaded-test-apk/app-debug-androidTest.apk "$RUNNER_TEMP/studymate-screenshots"
 
     - name: Upload StudyMate emulator screenshots
       if: always()
       uses: actions/upload-artifact@v4
       with:
         name: studymate-emulator-screenshots
-        path: ${{ runner.temp }}/studymate-screenshots/*.png
+        path: |
+          ${{ runner.temp }}/studymate-screenshots/*.png
+          ${{ runner.temp }}/studymate-screenshots/smart-notes-save.log
         if-no-files-found: warn
         retention-days: 14
