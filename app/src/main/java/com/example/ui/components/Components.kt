@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -36,6 +37,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.WorkOutline
+import androidx.compose.material.icons.outlined.Quiz
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Book
@@ -52,6 +59,7 @@ import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.ripple
 import androidx.compose.foundation.Image
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -462,97 +470,69 @@ fun BottomNavBar(
     onNavigate: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = MaterialTheme.colorScheme
-    val isDark = colors.background == BgDark
-    val isStudyDesk = currentScreen == "HOME"
-    val desk = studyDeskColors(isDark)
-    val accent = if (isStudyDesk) desk.ink else if (isDark) ElectricBlueLight else ElectricBlueDark
-    val navInactive = if (isStudyDesk) desk.secondary else colors.onSurfaceVariant
-    val activeBackground = if (isStudyDesk) desk.selected else accent.copy(alpha = 0.12f)
+    val desk = studyDeskColors(MaterialTheme.colorScheme.background == BgDark)
     val items = listOf(
-        NavItem("HOME", "Home", Icons.Default.Home),
-        NavItem("QUESTION_BANK", "Library", Icons.Default.Folder),
-        NavItem("AI_CHAT", "AI Tutor", Icons.Default.Chat),
-        NavItem("EXAM_MODE", "Tests", Icons.Default.AutoAwesome),
-        NavItem("CAREER_HUB", "Career", Icons.Default.Work),
-        NavItem("PROFILE", "Profile", Icons.Default.Person)
+        NavItem("HOME", "Home", Icons.Outlined.Home),
+        NavItem("QUESTION_BANK", "Library", Icons.Outlined.FolderOpen),
+        NavItem("AI_CHAT", "AI Tutor", Icons.Outlined.ChatBubbleOutline),
+        NavItem("EXAM_MODE", "Tests", Icons.Outlined.Quiz),
+        NavItem("CAREER_HUB", "Career", Icons.Outlined.WorkOutline),
+        NavItem("PROFILE", "Profile", Icons.Outlined.PersonOutline)
     )
 
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-
-            .navigationBarsPadding(),
-        color = if (isStudyDesk) desk.canvas else colors.surface,
-        tonalElevation = if (isStudyDesk) 0.dp else 6.dp
+        modifier = modifier.fillMaxWidth().navigationBarsPadding(),
+        color = desk.canvas,
+        tonalElevation = 0.dp
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp, horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            items.forEach { item ->
-                val isSelected = currentScreen == item.route
+        Column {
+            HorizontalDivider(color = desk.divider)
+            Row(
+                modifier = Modifier.fillMaxWidth().selectableGroup()
+                    .padding(horizontal = 4.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { item ->
+                    val isSelected = currentScreen == item.route
+                    val iconColor by animateColorAsState(
+                        targetValue = if (isSelected) desk.ink else desk.secondary,
+                        animationSpec = tween(180),
+                        label = "navIconColor"
+                    )
+                    val selectionColor by animateColorAsState(
+                        targetValue = if (isSelected) desk.selected else desk.selected.copy(alpha = 0f),
+                        animationSpec = tween(180),
+                        label = "navSelectionColor"
+                    )
 
-                val iconScale by animateFloatAsState(
-                    targetValue = if (isSelected) 1.06f else 1.0f,
-                    animationSpec = tween(180),
-                    label = "navIconScale"
-                )
-
-                val iconColor by animateColorAsState(
-                    targetValue = if (isSelected) accent else navInactive,
-                    animationSpec = tween(200),
-                    label = "navIconColor"
-                )
-
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (isSelected) activeBackground else Color.Transparent)
-                        .selectable(selected = isSelected, role = Role.Tab, onClick = { onNavigate(item.route) })
-                        .heightIn(min = 48.dp)
-                        .padding(vertical = 6.dp)
-                        .testTag("nav_item_${item.route.lowercase()}")
-                ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.weight(1f).heightIn(min = 56.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .testTag("nav_item_${item.route.lowercase()}")
+                            .selectable(selected = isSelected, role = Role.Tab, onClick = { onNavigate(item.route) })
+                            .padding(vertical = 3.dp)
                     ) {
+                        // One restrained, stable-size icon highlight; no second underline or bounce.
                         Box(
-                            modifier = Modifier.size(24.dp),
+                            modifier = Modifier.size(width = 38.dp, height = 28.dp)
+                                .background(selectionColor, RoundedCornerShape(50)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = item.icon,
-                                contentDescription = null,
-                                tint = iconColor,
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .scale(iconScale)
-                            )
+                            Icon(item.icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(22.dp))
                         }
-                        Spacer(modifier = Modifier.height(2.dp))
+                        Spacer(Modifier.height(3.dp))
                         Text(
                             text = item.label,
                             style = MaterialTheme.typography.labelSmall,
-                            fontSize = 10.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 11.sp,
+                            letterSpacing = 0.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                             color = iconColor,
                             maxLines = 2,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Box(
-                            modifier = Modifier
-                                .width(if (isSelected) 14.dp else 0.dp)
-                                .height(2.dp)
-                                .clip(RoundedCornerShape(1.dp))
-                                .background(if (isSelected) accent else Color.Transparent)
                         )
                     }
                 }

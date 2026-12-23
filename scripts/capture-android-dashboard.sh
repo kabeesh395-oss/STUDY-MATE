@@ -20,11 +20,15 @@ dashboard_is_visible() {
 import sys, xml.etree.ElementTree as ET
 
 try:
-    nodes = ET.parse(sys.argv[1]).iter("node")
-    controls = {node.get("content-desc") for node in nodes if node.get("package") == sys.argv[2]}
+    nodes = [node for node in ET.parse(sys.argv[1]).iter("node") if node.get("package") == sys.argv[2]]
+    controls = {node.get("content-desc", "") for node in nodes}
+    labels = {node.get("text", "") for node in nodes}
 except (OSError, ET.ParseError):
     sys.exit(1)
-sys.exit(0 if {"StudyMate AI", "Switch theme"} <= controls else 1)
+# The decorative logo description can be merged into a semantic parent. Retain the
+# live theme control requirement and accept the new dashboard-specific text pair.
+dashboard = "StudyMate AI" in controls or {"Ready to learn?", "Choose study material"} <= labels
+sys.exit(0 if dashboard and "Switch theme" in controls else 1)
 PY
 }
 
@@ -39,6 +43,10 @@ wait_for_dashboard() {
     sleep 2
   done
   echo "Dashboard never became visible" >&2
+  if [[ -f "$out/window.xml" ]]; then
+    cp "$out/window.xml" "$out/smart-notes-state.xml"
+  fi
+  adb logcat -d -s AndroidRuntime ActivityTaskManager > "$out/smart-notes-android.log" || true
   return 1
 }
 
