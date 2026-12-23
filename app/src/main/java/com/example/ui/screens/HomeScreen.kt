@@ -216,23 +216,8 @@ fun HomeScreen(
                 }
             }
             item {
-                // A one-shot decor-only entrance uses Compose's platform animation duration scale.
-                // It never delays the CTA, and a disabled animation scale immediately settles.
-                var artworkReady by remember { mutableStateOf(false) }
-                LaunchedEffect(Unit) { artworkReady = true }
-                val artScale by animateFloatAsState(
-                    targetValue = if (artworkReady) 1f else 0.96f,
-                    animationSpec = tween(320, easing = FastOutSlowInEasing), label = "deskArtwork"
-                )
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val wide = maxWidth >= 330.dp && LocalDensity.current.fontScale <= 1.15f
-                    val artwork: @Composable (Modifier) -> Unit = { artModifier ->
-                        Image(
-                            painterResource(R.drawable.ic_study_desk_notebook),
-                            contentDescription = null,
-                            modifier = artModifier.graphicsLayer { scaleX = artScale; scaleY = artScale }
-                        )
-                    }
                     val action: @Composable (Modifier) -> Unit = { actionModifier ->
                         Column(actionModifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Build your study session", style = MaterialTheme.typography.headlineSmall,
@@ -251,13 +236,13 @@ fun HomeScreen(
                     if (wide) {
                         Row(verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            artwork(Modifier.weight(0.9f).height(148.dp))
+                            StudyDeskArtwork(Modifier.weight(0.9f).height(148.dp))
                             action(Modifier.weight(1.1f))
                         }
                     } else {
                         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            artwork(Modifier.size(120.dp))
+                            StudyDeskArtwork(Modifier.size(120.dp))
                             action(Modifier.fillMaxWidth())
                         }
                     }
@@ -558,6 +543,22 @@ fun HomeScreen(
             )
         }
     }
+}
+
+/** Decorative one-shot entrance. Compose applies the platform motion duration scale. */
+@Composable
+fun StudyDeskArtwork(modifier: Modifier = Modifier) {
+    var artworkReady by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { artworkReady = true }
+    val artScale by animateFloatAsState(
+        targetValue = if (artworkReady) 1f else 0.96f,
+        animationSpec = tween(320, easing = FastOutSlowInEasing), label = "deskArtwork"
+    )
+    Image(
+        painterResource(R.drawable.ic_study_desk_notebook),
+        contentDescription = null,
+        modifier = modifier.graphicsLayer { scaleX = artScale; scaleY = artScale }
+    )
 }
 
 private data class DeskTool(val label: String, val detail: String, val icon: ImageVector, val route: String)
