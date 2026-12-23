@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import com.example.data.local.entities.ChatMessageEntity
 import com.example.data.local.entities.FlashcardEntity
@@ -80,6 +81,19 @@ interface AppDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertNote(note: StudyNoteEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertNoteIfAbsent(note: StudyNoteEntity): Long
+
+    @Update
+    suspend fun updateNote(note: StudyNoteEntity)
+
+    @Transaction
+    suspend fun insertSmartNotesDraft(note: StudyNoteEntity, file: UploadedFileEntity): Boolean {
+        if (insertNoteIfAbsent(note) == -1L) return false
+        insertUploadedFile(file)
+        return true
+    }
 
     // Uploaded Files
     @Query("SELECT * FROM uploaded_files ORDER BY uploadedAt DESC")

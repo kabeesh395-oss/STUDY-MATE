@@ -16,6 +16,7 @@ import com.example.data.local.entities.UploadedFileEntity
 import com.example.data.local.entities.UserProfileEntity
 import com.example.data.repository.FirebaseAuthRepository
 import com.example.data.repository.StudyRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -108,6 +109,9 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     private val _uploadProgressText = MutableStateFlow("")
     val uploadProgressText: StateFlow<String> = _uploadProgressText.asStateFlow()
 
+    private val _uploadSaveError = MutableStateFlow<String?>(null)
+    val uploadSaveError: StateFlow<String?> = _uploadSaveError.asStateFlow()
+
     // Chat AI state
     private val _isAiThinking = MutableStateFlow(false)
     val isAiThinking: StateFlow<Boolean> = _isAiThinking.asStateFlow()
@@ -149,7 +153,14 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun navigateTo(screen: String) {
+        if (screen == "UPLOAD" && _currentScreen.value != "UPLOAD") _uploadSaveError.value = null
         _currentScreen.value = screen
+    }
+
+    fun returnFromUpload() {
+        if (_currentScreen.value == "UPLOAD") {
+            _currentScreen.value = if (_selectedSubject.value == null) "HOME" else "SUBJECT_DETAIL"
+        }
     }
 
     fun selectSubject(subject: SubjectEntity) {
@@ -349,124 +360,144 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         rawContent: String,
         subjectId: String,
         unitId: String,
+        operationId: String,
         fileType: String = "TXT",
         fileName: String = "Document.txt",
         fileSizeFormatted: String = "${rawContent.toByteArray(Charsets.UTF_8).size} bytes"
     ) {
+        if (rawContent.isBlank() || !_isProcessingUpload.compareAndSet(false, true)) return
+        _uploadSaveError.value = null
+        _uploadProgressText.value = "Saving the study text locally..."
+
         viewModelScope.launch {
-            _isProcessingUpload.value = true
-            _uploadProgressText.value = "Saving the study text locally..."
-            delay(500)
+            var savedLocally = false
+            try {
+                val note = StudyNoteEntity(
+                    id = "note_$operationId",
+                    subjectId = subjectId,
+                    unitId = unitId,
+                    title = title.ifBlank { "Uploaded Study Material" },
+                    rawText = rawContent,
+                    summary50Words = "",
+                    detailedExplanation = "",
+                    confidenceScore = 0
+                )
+                val uploadedFile = UploadedFileEntity(
+                    id = "file_$operationId",
+                    subjectId = subjectId,
+                    unitId = unitId,
+                    fileName = if (title.isNotBlank()) "$title.${fileType.lowercase()}" else fileName,
+                    fileType = fileType,
+                    fileSizeFormatted = fileSizeFormatted,
+                    extractedText = rawContent
+                )
 
-            val fileId = "file_" + UUID.randomUUID().toString().take(6)
-            val noteId = "note_" + UUID.randomUUID().toString().take(6)
+                // Saving both records is a single transaction and does not depend on AI.
+                // A repeated draft is already saved; do not overwrite a rename or award XP again.
+                val created = repository.saveSmartNotesDraft(note, uploadedFile)
+                savedLocally = true
+                if (!created) {
+                    returnFromUpload()
+                    return@launch
+                }
 
-            val uploadedFile = UploadedFileEntity(
-                id = fileId,
-                subjectId = subjectId,
-                unitId = unitId,
-                fileName = if (title.isNotBlank()) "$title.${fileType.lowercase()}" else fileName,
-                fileType = fileType,
-                fileSizeFormatted = fileSizeFormatted,
-                storagePath = "",
-                extractedText = rawContent,
-                status = "UPLOADED"
-            )
-            repository.saveUploadedFile(uploadedFile)
+                _selectedNote.value = note
+                val profile = userProfile.value ?: UserProfileEntity()
+                addXpPoints(100)
+                if (authRepository.currentUser != null) {
+                    viewModelScope.launch {
+                        authRepository.syncProgressToFirestore(
+                            xpPoints = profile.xpPoints + 100,
+                            streakDays = profile.streakDays,
+                            semesterProgressPercent = profile.semesterProgressPercent
+                        )
+                    }
+                }
+                if (!repository.hasFreeAiSession()) {
+                    returnFromUpload()
+                    return@launch
+                }
 
-            _uploadProgressText.value = "Optional AI extracting 50-word summary & key points..."
-            val promptSummary = "Generate a concise 50-word executive summary for:\n\n$rawContent"
-            val summary = uploadedAiText(repository.generateAiResponse(promptSummary, "Summarize in under 50 words clearly."))
-            delay(400)
+                _uploadProgressText.value = "Optional AI extracting 50-word summary & key points..."
+                val promptSummary = "Generate a concise 50-word executive summary for:\n\n$rawContent"
+                val summary = uploadedAiText(repository.generateAiResponse(promptSummary, "Summarize in under 50 words clearly."))
 
-            _uploadProgressText.value = "Generating definitions, formula sheet, mind maps & flowcharts..."
-            val promptExplain = "Provide a detailed step-by-step breakdown and exam tips for:\n\n$rawContent"
-            val explanation = uploadedAiText(repository.generateAiResponse(promptExplain, "Provide a clear structured educational breakdown."))
+                _uploadProgressText.value = "Generating definitions, formula sheet, mind maps & flowcharts..."
+                val promptExplain = "Provide a detailed step-by-step breakdown and exam tips for:\n\n$rawContent"
+                val explanation = uploadedAiText(repository.generateAiResponse(promptExplain, "Provide a clear structured educational breakdown."))
 
-            val keyPointsPrompt = "Extract 4 key bullet points directly from the following study material:\n\n$rawContent"
-            val keyPointsResp = uploadedAiText(repository.generateAiResponse(keyPointsPrompt, "Return 4 concise bullet points."))
-            val keyPointsList = keyPointsResp.lines().filter { it.isNotBlank() }.take(6)
+                val keyPointsPrompt = "Extract 4 key bullet points directly from the following study material:\n\n$rawContent"
+                val keyPointsResp = uploadedAiText(repository.generateAiResponse(keyPointsPrompt, "Return 4 concise bullet points."))
+                val keyPointsList = keyPointsResp.lines().filter { it.isNotBlank() }.take(6)
 
-            val defsPrompt = "Extract key definitions and technical terms from this content:\n\n$rawContent"
-            val defsResp = uploadedAiText(repository.generateAiResponse(defsPrompt, "Return terms and definitions in format 'Term: Definition'."))
-            val definitionsList = defsResp.lines().filter { it.isNotBlank() }.take(5)
+                val defsPrompt = "Extract key definitions and technical terms from this content:\n\n$rawContent"
+                val defsResp = uploadedAiText(repository.generateAiResponse(defsPrompt, "Return terms and definitions in format 'Term: Definition'."))
+                val definitionsList = defsResp.lines().filter { it.isNotBlank() }.take(5)
 
-            val formulasPrompt = "Extract important formulas, equations, or laws from this content (if none, state core principles):\n\n$rawContent"
-            val formulasResp = uploadedAiText(repository.generateAiResponse(formulasPrompt, "Return formulas line by line."))
-            val formulasList = formulasResp.lines().filter { it.isNotBlank() }.take(5)
+                val formulasPrompt = "Extract important formulas, equations, or laws from this content (if none, state core principles):\n\n$rawContent"
+                val formulasResp = uploadedAiText(repository.generateAiResponse(formulasPrompt, "Return formulas line by line."))
+                val formulasList = formulasResp.lines().filter { it.isNotBlank() }.take(5)
 
-            val flowchartList = emptyList<String>()
-            val mindMapList = emptyList<String>()
+                val mindMapList = emptyList<String>()
 
-            val vivaPrompt = "Generate 3 viva voce interview questions and answers based on this text:\n\n$rawContent"
-            val vivaResp = uploadedAiText(repository.generateAiResponse(vivaPrompt, "Format as Q: ... -> A: ... line by line."))
-            val vivaQuestionsList = vivaResp.lines().filter { it.isNotBlank() }.take(5)
+                val vivaPrompt = "Generate 3 viva voce interview questions and answers based on this text:\n\n$rawContent"
+                val vivaResp = uploadedAiText(repository.generateAiResponse(vivaPrompt, "Format as Q: ... -> A: ... line by line."))
+                val vivaQuestionsList = vivaResp.lines().filter { it.isNotBlank() }.take(5)
 
-            val shortQs = emptyList<String>()
-            val mediumQs = emptyList<String>()
-            val longQs = emptyList<String>()
+                val shortQs = emptyList<String>()
+                val mediumQs = emptyList<String>()
+                val longQs = emptyList<String>()
 
-            val mcqsPrompt = "Generate 2 multiple choice questions (with options A, B, C, D and correct answer) from:\n\n$rawContent"
-            val mcqsResp = uploadedAiText(repository.generateAiResponse(mcqsPrompt, "Return clear multiple choice questions with correct answer."))
-            val mcqsList = mcqsResp.lines().filter { it.isNotBlank() }.take(8)
+                val mcqsPrompt = "Generate 2 multiple choice questions (with options A, B, C, D and correct answer) from:\n\n$rawContent"
+                val mcqsResp = uploadedAiText(repository.generateAiResponse(mcqsPrompt, "Return clear multiple choice questions with correct answer."))
+                val mcqsList = mcqsResp.lines().filter { it.isNotBlank() }.take(8)
 
-            val revisionNotesText = listOfNotNull(
-                summary.takeIf { it.isNotBlank() }?.let { "Quick Revision Sheet for $title\n\nSummary: $it" },
-                formulasList.takeIf { it.isNotEmpty() }?.let { "Formulas from provided text: ${it.joinToString(" | ")}" }
-            ).joinToString("\n\n")
+                val revisionNotesText = listOfNotNull(
+                    summary.takeIf { it.isNotBlank() }?.let { "Quick Revision Sheet for $title\n\nSummary: $it" },
+                    formulasList.takeIf { it.isNotEmpty() }?.let { "Formulas from provided text: ${it.joinToString(" | ")}" }
+                ).joinToString("\n\n")
 
-            val newNote = StudyNoteEntity(
-                id = noteId,
-                subjectId = subjectId,
-                unitId = unitId,
-                title = if (title.isBlank()) "Uploaded Study Material" else title,
-                rawText = rawContent,
-                summary50Words = summary,
-                detailedExplanation = explanation,
-                definitionsJson = JSONArray(definitionsList).toString(),
-                formulasJson = JSONArray(formulasList).toString(),
-                mindMapNodesJson = JSONArray(mindMapList).toString(),
-                keyPointsJson = JSONArray(keyPointsList).toString(),
-                vivaQuestionsJson = JSONArray(vivaQuestionsList).toString(),
-                shortQuestionsJson = JSONArray(shortQs).toString(),
-                mediumQuestionsJson = JSONArray(mediumQs).toString(),
-                longQuestionsJson = JSONArray(longQs).toString(),
-                mcqsJson = JSONArray(mcqsList).toString(),
-                revisionNotes = revisionNotesText,
-                examTips = "",
-                commonMistakes = "",
-                difficulty = "Medium",
-                estimatedMinutes = 15,
-                confidenceScore = 0
-            )
+                val generated = note.copy(
+                    summary50Words = summary,
+                    detailedExplanation = explanation,
+                    definitionsJson = JSONArray(definitionsList).toString(),
+                    formulasJson = JSONArray(formulasList).toString(),
+                    mindMapNodesJson = JSONArray(mindMapList).toString(),
+                    keyPointsJson = JSONArray(keyPointsList).toString(),
+                    vivaQuestionsJson = JSONArray(vivaQuestionsList).toString(),
+                    shortQuestionsJson = JSONArray(shortQs).toString(),
+                    mediumQuestionsJson = JSONArray(mediumQs).toString(),
+                    longQuestionsJson = JSONArray(longQs).toString(),
+                    mcqsJson = JSONArray(mcqsList).toString(),
+                    revisionNotes = revisionNotesText
+                )
+                repository.updateNote(generated)
+                _selectedNote.value = generated
+                returnFromUpload()
 
-            repository.saveNote(newNote)
-            _selectedNote.value = newNote
-
-            authRepository.syncSummaryToFirestore(
-                noteId = noteId,
-                title = newNote.title,
-                subjectId = subjectId,
-                unitId = unitId,
-                summary50Words = summary,
-                detailedExplanation = explanation,
-                revisionNotes = revisionNotesText
-            )
-
-            _uploadProgressText.value = "Finishing generated notes..."
-            delay(400)
-
-            // Sync user progress
-            val currentProfile = userProfile.value ?: UserProfileEntity()
-            authRepository.syncProgressToFirestore(
-                xpPoints = currentProfile.xpPoints + 100,
-                streakDays = currentProfile.streakDays,
-                semesterProgressPercent = currentProfile.semesterProgressPercent
-            )
-
-            _isProcessingUpload.value = false
-            addXpPoints(100)
-            _currentScreen.value = "SUBJECT_DETAIL"
+                if (authRepository.currentUser != null) {
+                    authRepository.syncSummaryToFirestore(
+                        noteId = generated.id,
+                        title = generated.title,
+                        subjectId = generated.subjectId,
+                        unitId = generated.unitId,
+                        summary50Words = summary,
+                        detailedExplanation = explanation,
+                        revisionNotes = revisionNotesText
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (savedLocally) {
+                    returnFromUpload()
+                } else {
+                    _uploadSaveError.value = "Couldn’t save these notes. Your draft is still here. Try again."
+                }
+            } finally {
+                _uploadProgressText.value = ""
+                _isProcessingUpload.value = false
+            }
         }
     }
 
@@ -632,27 +663,37 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun saveChatMessageToNotes(title: String, content: String) {
+    fun saveChatMessageToNotes(message: ChatMessageEntity, onResult: (Result<Boolean>) -> Unit = {}) {
+        if (message.id <= 0L) {
+            onResult(Result.failure(IllegalArgumentException("This chat reply has not been saved.")))
+            return
+        }
+
+        val subjectId = _selectedSubject.value?.id ?: "ai"
+        val unitId = _selectedUnit.value?.id ?: "ai_u1"
+        val content = message.message
         viewModelScope.launch {
             val note = StudyNoteEntity(
-                id = "note_" + UUID.randomUUID().toString().take(6),
-                subjectId = _selectedSubject.value?.id ?: "ai",
-                unitId = "ai_u1",
-                title = title.take(40),
+                id = "chat_note_${message.id}_${subjectId.length}:$subjectId:$unitId",
+                subjectId = subjectId,
+                unitId = unitId,
+                title = ("AI Note: " + content.take(30).replace("\n", " ")).take(40),
                 rawText = content,
                 summary50Words = content.take(150) + "...",
                 detailedExplanation = content,
-                definitionsJson = "[]",
-                formulasJson = "[]",
-                mindMapNodesJson = "[]",
                 examTips = "Saved from AI Tutor interaction.",
-                commonMistakes = "",
-                difficulty = "Medium",
-                estimatedMinutes = 10,
-                confidenceScore = 85
+                estimatedMinutes = 10
             )
-            repository.saveNote(note)
-            addXpPoints(25)
+            val result = try {
+                val created = repository.saveNoteIfAbsent(note)
+                if (created) addXpPoints(25)
+                Result.success(created)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
+            onResult(result)
         }
     }
 
