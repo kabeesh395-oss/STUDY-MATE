@@ -154,8 +154,10 @@ fun LoginScreen(
                 Brush.verticalGradient(
                     0f to Color.Black.copy(alpha = 0.22f),
                     0.32f to Color.Black.copy(alpha = 0.10f),
-                    0.52f to LoginInk.copy(alpha = 0.35f),
-                    0.72f to Color(0xFF081B14).copy(alpha = 0.82f),
+                    0.42f to Color(0xFF081B14).copy(alpha = 0.22f),
+                    0.48f to Color(0xFF081B14).copy(alpha = 0.60f),
+                    0.66f to Color(0xFF081B14).copy(alpha = 0.75f),
+                    0.82f to Color(0xFF07140F).copy(alpha = 0.88f),
                     1f to Color(0xFF07140F).copy(alpha = 0.96f)
                 )
             )
@@ -339,8 +341,15 @@ private fun LoginAction(
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 leading?.let { it(); Spacer(Modifier.width(8.dp)) }
-                Text(text, fontSize = 15.sp, lineHeight = 19.sp,
-                    fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (solid) LoginInk else if (enabled) LoginPaper else LoginMuted,
+                    fontSize = 15.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center
+                )
                 trailing?.let { Spacer(Modifier.width(6.dp)); it() }
             }
         }
