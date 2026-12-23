@@ -66,7 +66,18 @@ jobs:
       uses: gradle/actions/setup-gradle@v4
 
     - name: Run Android unit tests
-      run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
+      shell: bash
+      run: |
+        log="$(mktemp)"
+        if ./gradlew testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee "$log"; then
+          exit 0
+        fi
+        if ! grep -q 'Received status code 429' "$log"; then
+          exit 1
+        fi
+        echo 'Maven dependency download was rate-limited; retrying once.'
+        sleep 30
+        ./gradlew testDebugUnitTest --no-daemon --stacktrace
 
     - name: Build Debug APK with Gradle
       run: ./gradlew assembleDebug assembleDebugAndroidTest --stacktrace

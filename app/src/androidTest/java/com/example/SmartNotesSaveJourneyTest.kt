@@ -6,6 +6,10 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.room.withTransaction
+import com.example.data.local.AppDatabase
+import com.example.data.local.entities.ChatMessageEntity
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -39,6 +43,37 @@ class SmartNotesSaveJourneyTest {
         openNotes()
         app.onNodeWithText("$title.txt").performScrollTo().assertIsDisplayed()
         app.onAllNodesWithText("$title.txt").assertCountEquals(1)
+    }
+
+    @Test fun sameChatReplySavedTwiceBecomesOneNote() {
+        val syntheticBody = "Synthetic astronomy QA " + UUID.randomUUID()
+        val context = app.activity.applicationContext
+        val db = AppDatabase.getInstance(context)
+        runBlocking {
+            db.appDao().insertChatMessage(ChatMessageEntity(sender = "AI", message = syntheticBody))
+        }
+
+        app.waitUntil(20_000) { app.onAllNodesWithText("AI Tutor").fetchSemanticsNodes().isNotEmpty() }
+        app.onNodeWithText("AI Tutor").performClick()
+        app.waitUntil(20_000) {
+            app.onAllNodesWithContentDescription("Save to Notes").fetchSemanticsNodes().size == 1
+        }
+        val save = app.onNodeWithContentDescription("Save to Notes")
+            .fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        app.runOnIdle {
+            save()
+            save()
+        }
+        runBlocking { db.withTransaction { } }
+        app.activityRule.scenario.recreate()
+        SQLiteDatabase.openDatabase(
+            context.getDatabasePath("studymate_db").path, null, SQLiteDatabase.OPEN_READONLY
+        ).use { disk ->
+            disk.rawQuery("SELECT COUNT(*) FROM study_notes WHERE rawText = ?", arrayOf(syntheticBody)).use {
+                check(it.moveToFirst())
+                assertEquals("one note from the same chat reply", 1, it.getInt(0))
+            }
+        }
     }
 
     private fun openNotes() {
