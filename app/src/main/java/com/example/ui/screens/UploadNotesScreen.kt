@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.runtime.rememberCoroutineScope
+import com.example.data.repository.StudyTextReader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
@@ -154,57 +159,72 @@ fun UploadNotesScreen(
         "Flowchart", "Mind Map", "Viva Qs", "2 & 5 Marks", "13 & 16 Marks", "MCQs", "Revision"
     )
 
+    val importScope = rememberCoroutineScope()
+    var importing by remember { mutableStateOf(false) }
+
     // Activity Result Launchers
     val docPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetMultipleContents()
     ) { uris ->
-        if (uris.isNotEmpty()) {
-            val newStaged = uris.mapIndexed { index, uri ->
-                var fileName = "Document_${index + 1}"
-                try {
-                    context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                        val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                        if (cursor.moveToFirst() && nameIndex >= 0 && !cursor.isNull(nameIndex)) {
-                            fileName = cursor.getString(nameIndex)
-                        }
-                    }
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
-                var extractedText = ""
-                if (fileName.endsWith(".txt", ignoreCase = true)) {
+        if (uris.isNotEmpty() && !importing) {
+            if (uris.size + stagedFiles.size > 5) {
+                Toast.makeText(context, "Select up to five files at a time.", Toast.LENGTH_LONG).show()
+            } else {
+                importing = true
+                importScope.launch {
                     try {
-                        context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
-                            extractedText = reader.readText().take(5000)
+                        val newStaged = withContext(Dispatchers.IO) {
+                            uris.mapIndexed { index, uri ->
+                                var fileName = "Document_${index + 1}"
+                                try {
+                                    context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                                        val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                                        if (cursor.moveToFirst() && nameIndex >= 0 && !cursor.isNull(nameIndex)) {
+                                            fileName = cursor.getString(nameIndex)
+                                        }
+                                    }
+                                } catch (e: Exception) {
+                                    // Some providers do not expose a display name.
+                                }
+                                val type = fileName.substringAfterLast('.', "").uppercase(java.util.Locale.ROOT)
+                                val extractedText = if (type in setOf("TXT", "DOCX", "PPTX")) {
+                                    try {
+                                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                                            StudyTextReader.read(fileName, stream)
+                                        }.orEmpty()
+                                    } catch (_: Exception) {
+                                        ""
+                                    }
+                                } else ""
+
+                                StagedFile(
+                                    name = fileName,
+                                    type = type.takeIf { it in setOf("TXT", "DOCX", "PPTX", "PDF", "DOC", "PPT", "PNG", "JPG", "JPEG") } ?: "OTHER",
+                                    sizeFormatted = try {
+                                    context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
+                                        "%.0f KB".format((descriptor.statSize / 1024.0).coerceAtLeast(1.0))
+                                    } ?: "Unknown size"
+                                } catch (_: Exception) {
+                                    "Unknown size"
+                                },
+                                    uri = uri,
+                                    sampleText = extractedText
+                                )
+                            }
                         }
-                    } catch (e: Exception) {
-                        e.printStackTrace()
+                        stagedFiles = stagedFiles + newStaged
+                        if (title.isBlank()) title = newStaged.first().name.substringBeforeLast(".")
+                        val text = newStaged.map { it.sampleText }.filter { it.isNotBlank() }
+                        if (text.size < newStaged.size) {
+                            Toast.makeText(context, "Some files are unsupported, empty, too large or unreadable. Review the text before saving.", Toast.LENGTH_LONG).show()
+                        }
+                        if (text.isNotEmpty()) {
+                            noteContent = (listOf(noteContent).filter { it.isNotBlank() } + text).joinToString("\n\n")
+                        }
+                    } finally {
+                        importing = false
                     }
                 }
-
-                StagedFile(
-                    name = fileName,
-                    type = if (fileName.endsWith(".ppt", ignoreCase = true) || fileName.endsWith(".pptx", ignoreCase = true)) "PPT"
-                    else if (fileName.endsWith(".docx", ignoreCase = true) || fileName.endsWith(".doc", ignoreCase = true)) "DOCX"
-                    else if (fileName.endsWith(".txt", ignoreCase = true)) "TXT"
-                    else "PDF",
-                sizeFormatted = try {
-                    context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
-                        "%.0f KB".format((descriptor.statSize / 1024.0).coerceAtLeast(1.0))
-                    } ?: "Unknown size"
-                } catch (_: Exception) {
-                    "Unknown size"
-                },
-                    uri = uri,
-                    sampleText = extractedText
-                )
-            }
-            stagedFiles = stagedFiles + newStaged
-            if (title.isBlank() && newStaged.isNotEmpty()) {
-                title = newStaged.first().name.substringBeforeLast(".")
-            }
-            if (noteContent.isBlank() && newStaged.any { it.sampleText.isNotBlank() }) {
-                noteContent = newStaged.map { it.sampleText }.filter { it.isNotBlank() }.joinToString("\n\n")
             }
         }
     }
@@ -339,7 +359,7 @@ fun UploadNotesScreen(
                         fontSize = 14.sp
                     )
                     Text(
-                        text = "Only plain text files are extracted automatically. Other formats and camera OCR are not available yet; paste their text below.",
+                        text = "Import TXT, DOCX body text or PPTX slide text (up to 20,000 characters per file). Paste text for PDFs, images and scans. Removing a file keeps the editable text.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = SecondaryText,
                         fontSize = 11.sp
@@ -502,6 +522,7 @@ fun UploadNotesScreen(
                 }
             } else {
                 Button(
+                    enabled = !importing,
                     onClick = {
                         val finalContent = noteContent
 
@@ -518,9 +539,9 @@ fun UploadNotesScreen(
                             rawContent = finalContent,
                             subjectId = defaultSubjectId,
                             unitId = defaultUnitId,
-                            fileType = stagedFiles.firstOrNull()?.type ?: selectedType,
-                            fileName = stagedFiles.firstOrNull()?.name ?: "$finalTitle.pdf",
-                            fileSizeFormatted = stagedFiles.firstOrNull()?.sizeFormatted ?: "1.4 MB"
+                            fileType = "TXT",
+                            fileName = "$finalTitle.txt",
+                            fileSizeFormatted = "${finalContent.toByteArray(Charsets.UTF_8).size} bytes"
                         )
                     },
                     modifier = Modifier

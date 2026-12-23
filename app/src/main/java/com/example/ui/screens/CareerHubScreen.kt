@@ -1112,7 +1112,7 @@ fun GitHubSection(
 
                 val ideas = listOf(
                     "1. Smart Revision Planner App (Kotlin + Compose + Room)",
-                    "2. AI Code Reviewer Bot (Python + Gemini API)",
+                    "2. AI Code Reviewer Bot (Python + free LLM API)",
                     "3. Distributed Key-Value Store in Go / C++"
                 )
 
@@ -1485,7 +1485,7 @@ fun InstagramSection(onOpenUrl: (String) -> Unit) {
 
         val instaChannels = listOf(
             "Coding & DSA Short Reels" to "60-second visual explanations of graph algorithms, time complexity & system design.",
-            "AI & Machine Learning Updates" to "Daily reels covering Gemini, LLM prompt engineering, and paper summaries.",
+            "AI & Machine Learning Updates" to "Daily reels covering LLM prompt engineering, and paper summaries.",
             "Student Productivity & Exam Hacks" to "Pomodoro techniques, spaced repetition revision tips, and engineering study schedules."
         )
 

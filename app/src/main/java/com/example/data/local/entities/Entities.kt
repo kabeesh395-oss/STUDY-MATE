@@ -114,7 +114,7 @@ data class UserProfileEntity(
     val coins: Int = 0,
     val accentColorHex: String = "#3B82F6",
     val selectedLanguage: String = "English",
-    val selectedAiModel: String = "gemini-3.5-flash"
+    val selectedAiModel: String = "meta-llama/llama-3.3-70b-instruct:free"
 )
 
 @Entity(tableName = "question_papers")

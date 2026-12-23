@@ -1,5 +1,7 @@
 package com.example.data.repository
 
+import com.example.data.remote.OpenRouterFreeClient
+
 import android.content.Context
 import com.example.data.local.dao.AppDao
 import com.example.data.local.entities.ChatMessageEntity
@@ -11,10 +13,6 @@ import com.example.data.local.entities.SubjectEntity
 import com.example.data.local.entities.UnitEntity
 import com.example.data.local.entities.UploadedFileEntity
 import com.example.data.local.entities.UserProfileEntity
-import com.example.data.remote.GeminiContent
-import com.example.data.remote.GeminiPart
-import com.example.data.remote.GeminiRequest
-import com.example.data.remote.RetrofitClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
 
@@ -249,33 +247,11 @@ class StudyRepository(val appDao: AppDao) {
         systemPrompt: String = "You are StudyMate AI, a world-class personal engineering study assistant. Be encouraging, clear, precise, and educational with markdown formatting.",
         modelOverride: String? = null
     ): String {
-        val apiKey = RetrofitClient.getApiKey()
-        if (apiKey.isBlank()) {
-            return "Unable to connect to the AI model right now. Please check your API key in Settings or ensure your network connection is active."
-        }
+        // Legacy model preferences cannot select a paid or Gemini model.
+        // The transport always uses one explicitly free model.
+        return OpenRouterFreeClient.generateText(prompt, systemPrompt)
+            ?: "Unable to connect to the AI model right now. Enable free AI in Settings, check your connection or free quota, and try again. Uploaded notes remain available."
 
-        val primaryModel = if (!modelOverride.isNullOrBlank()) modelOverride else "gemini-2.5-flash"
-        val candidateModels = listOf(primaryModel, "gemini-2.5-flash", "gemini-1.5-flash", "gemini-flash-latest", "gemini-3.5-flash").distinct()
-
-        for (model in candidateModels) {
-            try {
-                val request = GeminiRequest(
-                    contents = listOf(
-                        GeminiContent(parts = listOf(GeminiPart(text = prompt)), role = "user")
-                    ),
-                    systemInstruction = GeminiContent(parts = listOf(GeminiPart(text = systemPrompt)))
-                )
-                val response = RetrofitClient.geminiService.generateContent(model, apiKey, request)
-                val responseText = response.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
-                if (!responseText.isNullOrBlank()) {
-                    return responseText
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
-
-        return "I apologize, but I couldn't generate a response at this moment. Please rephrase your question or try again in a few seconds."
     }
 
     // Clear all user data from local database for fresh account creation & logout

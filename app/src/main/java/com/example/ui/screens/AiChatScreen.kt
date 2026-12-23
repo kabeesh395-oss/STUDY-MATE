@@ -764,6 +764,8 @@ fun ChatMessageBubble(
     onSaveToNotes: () -> Unit
 ) {
     val isUser = message.sender == "USER"
+    val isSystem = message.sender == "SYSTEM"
+    val colors = MaterialTheme.colorScheme
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -771,8 +773,8 @@ fun ChatMessageBubble(
     ) {
         GlassCard(
             modifier = Modifier.fillMaxWidth(if (isUser) 0.8f else 0.92f),
-            backgroundColor = if (isUser) ElectricBlue.copy(alpha = 0.2f) else CardDark,
-            borderColor = if (isUser) ElectricBlue else GlassBorder,
+            backgroundColor = if (isUser) ElectricBlue.copy(alpha = 0.2f) else colors.surface,
+            borderColor = if (isUser) ElectricBlue else colors.outline,
             cornerRadius = 18.dp
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
@@ -783,26 +785,26 @@ fun ChatMessageBubble(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isUser) "You" else "StudyMate AI",
+                        text = if (isUser) "You" else if (isSystem) "AI status" else "AI-generated • verify with notes",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = if (isUser) ElectricBlueLight else CyberPurple,
                         fontSize = 11.sp
                     )
 
-                    if (!isUser) {
+                    if (!isUser && !isSystem) {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             // Read Aloud
                             IconButton(onClick = onReadVoice, modifier = Modifier.size(26.dp)) {
-                                Icon(Icons.Default.VolumeUp, contentDescription = "Read Aloud", tint = SecondaryText, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Default.VolumeUp, contentDescription = "Read Aloud", tint = colors.onSurfaceVariant, modifier = Modifier.size(15.dp))
                             }
                             // Copy Response
                             IconButton(onClick = onCopyText, modifier = Modifier.size(26.dp)) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = "Copy Response", tint = SecondaryText, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Default.ContentCopy, contentDescription = "Copy Response", tint = colors.onSurfaceVariant, modifier = Modifier.size(15.dp))
                             }
                             // Share Response
                             IconButton(onClick = onShareText, modifier = Modifier.size(26.dp)) {
-                                Icon(Icons.Default.Share, contentDescription = "Share Response", tint = SecondaryText, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Default.Share, contentDescription = "Share Response", tint = colors.onSurfaceVariant, modifier = Modifier.size(15.dp))
                             }
                             // Save to Notes
                             IconButton(onClick = onSaveToNotes, modifier = Modifier.size(26.dp)) {
@@ -819,14 +821,14 @@ fun ChatMessageBubble(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(BgDark)
+                            .background(colors.background)
                             .padding(10.dp)
                     ) {
                         Text(
                             text = message.message,
                             style = MaterialTheme.typography.bodyMedium,
                             fontFamily = FontFamily.Monospace,
-                            color = PrimaryText,
+                            color = colors.onSurface,
                             fontSize = 12.sp
                         )
                     }
@@ -834,7 +836,7 @@ fun ChatMessageBubble(
                     Text(
                         text = message.message,
                         style = MaterialTheme.typography.bodyLarge,
-                        color = PrimaryText,
+                        color = colors.onSurface,
                         fontSize = 14.sp
                     )
                 }

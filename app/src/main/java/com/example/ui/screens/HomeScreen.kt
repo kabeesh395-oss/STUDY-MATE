@@ -15,6 +15,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -60,7 +64,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -80,6 +83,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -91,7 +95,6 @@ import com.example.data.local.entities.SubjectEntity
 import com.example.ui.components.AnimatedBarChart
 import com.example.ui.components.AnimatedStreakFlame
 import com.example.ui.components.BenDailyWelcomeDialog
-import com.example.ui.components.FloatingBenWidget
 import com.example.ui.components.GlassCard
 import com.example.ui.components.ProgressRing
 import com.example.ui.theme.BgDark
@@ -124,39 +127,28 @@ fun HomeScreen(
     val userProfile by viewModel.userProfile.collectAsState()
     val themeMode by viewModel.themeMode.collectAsState()
 
-    val fabTransition = rememberInfiniteTransition(label = "fabPulse")
-    val fabScale by fabTransition.animateFloat(
-        initialValue = 0.96f,
-        targetValue = 1.04f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "fabScale"
+    val displayName = userProfile?.name?.trim()?.takeIf { it.isNotBlank() } ?: "Student"
+    val colors = MaterialTheme.colorScheme
+    val animatedProgress by animateFloatAsState(
+        targetValue = (userProfile?.semesterProgressPercent ?: 0).coerceIn(0, 100) / 100f,
+        animationSpec = tween(450, easing = FastOutSlowInEasing),
+        label = "semesterProgress"
     )
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(BgDark)
+            .background(colors.background)
     ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 20.dp),
-            contentPadding = PaddingValues(bottom = 90.dp, top = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            contentPadding = PaddingValues(bottom = 24.dp, top = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Bold Header Section
             item {
-                val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
-                val (timeGreeting, timeIcon) = when (hour) {
-                    in 5..11 -> "Good Morning" to "☀️"
-                    in 12..16 -> "Good Afternoon" to "🌤️"
-                    in 17..21 -> "Good Evening" to "🌅"
-                    else -> "Good Night" to "🌙"
-                }
-
                 Column(modifier = Modifier.fillMaxWidth()) {
                     // Minimal Top App Bar with Centered Logo
                     Row(
@@ -168,10 +160,10 @@ fun HomeScreen(
                             onClick = { viewModel.navigateTo("SETTINGS") },
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(SurfaceDark)
-                                .border(1.dp, GlassBorder, CircleShape)
+                                .background(colors.surface)
+                                .border(1.dp, colors.outline, CircleShape)
                         ) {
-                            Icon(Icons.Default.Menu, contentDescription = "Menu", tint = PrimaryText)
+                            Icon(Icons.Default.Menu, contentDescription = "Menu", tint = colors.onSurface)
                         }
 
                         // Centered Lightning "S" Logo
@@ -179,8 +171,8 @@ fun HomeScreen(
                             modifier = Modifier
                                 .size(36.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(BgDark)
-                                .border(1.dp, GlassBorder, RoundedCornerShape(10.dp)),
+                                .background(colors.background)
+                                .border(1.dp, colors.outline, RoundedCornerShape(10.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Image(
@@ -198,6 +190,7 @@ fun HomeScreen(
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.surface)
                                     .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                    .semantics { contentDescription = "Switch theme" }
                                     .testTag("theme_toggle_btn")
                             ) {
                                 Text(
@@ -212,39 +205,31 @@ fun HomeScreen(
                                 onClick = { viewModel.navigateTo("SEARCH") },
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(SurfaceDark)
-                                    .border(1.dp, GlassBorder, CircleShape)
+                                    .background(colors.surface)
+                                    .border(1.dp, colors.outline, CircleShape)
                                     .testTag("home_search_btn")
                             ) {
-                                Icon(Icons.Default.Search, contentDescription = "Search", tint = PrimaryText)
+                                Icon(Icons.Default.Search, contentDescription = "Search", tint = colors.onSurface)
                             }
 
                             Spacer(modifier = Modifier.width(8.dp))
 
-                            // Notification Bell with Unread Badge
+                            // Notifications (no badge until unread state is available)
                             Box {
                                 IconButton(
                                     onClick = { viewModel.navigateTo("NOTIFICATIONS") },
                                     modifier = Modifier
                                         .clip(CircleShape)
-                                        .background(SurfaceDark)
-                                        .border(1.dp, GlassBorder, CircleShape)
+                                        .background(colors.surface)
+                                        .border(1.dp, colors.outline, CircleShape)
                                         .testTag("home_notifications_btn")
                                 ) {
                                     Icon(
                                         imageVector = androidx.compose.material.icons.Icons.Default.Notifications,
                                         contentDescription = "Notifications",
-                                        tint = PrimaryText
+                                        tint = colors.onSurface
                                     )
                                 }
-                                // Unread Badge
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(ElectricBlue)
-                                        .align(Alignment.TopEnd)
-                                )
                             }
                         }
                     }
@@ -257,19 +242,19 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             Text(
-                                text = "Hi, Kabeesh 👋",
+                                text = "Hi, $displayName",
                                 style = MaterialTheme.typography.displayMedium,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 22.sp,
-                                color = PrimaryText
+                                color = colors.onSurface
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "Let's continue your learning journey",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = SecondaryText,
+                                color = colors.onSurfaceVariant,
                                 fontSize = 13.sp
                             )
                         }
@@ -277,7 +262,7 @@ fun HomeScreen(
                         // Avatar with Blue Gradient Border
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(48.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(Brush.linearGradient(listOf(ElectricBlue, ElectricBlueDark)))
                                 .padding(1.dp),
@@ -287,12 +272,13 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .clip(RoundedCornerShape(11.dp))
-                                    .background(BgDark)
-                                    .clickable { viewModel.navigateTo("PROFILE") },
+                                    .background(colors.background)
+                                    .clickable { viewModel.navigateTo("PROFILE") }
+                                    .semantics { contentDescription = "Open profile" },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "K",
+                                    text = displayName.take(1).uppercase(),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Black,
                                     color = ElectricBlue
@@ -303,90 +289,99 @@ fun HomeScreen(
                 }
             }
 
-            // Daily Motivation Quote Banner
             item {
-                val quotes = remember {
-                    listOf(
-                        "\"The secret of getting ahead is getting started.\" — Mark Twain",
-                        "\"Success is the sum of small efforts repeated day in and day out.\"",
-                        "\"Don't watch the clock; do what it does. Keep going.\" — Sam Levenson",
-                        "\"Your future is created by what you do today, not tomorrow.\""
-                    )
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val compact = maxWidth < 380.dp
+                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 8.dp,
+                        backgroundColor = colors.surface, borderColor = colors.outline) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Row(Modifier.fillMaxWidth().height(8.dp)) {
+                                Box(Modifier.weight(1f).fillMaxHeight().background(ElectricBlueDark))
+                                Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFFF2BA27)))
+                                Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFFED642E)))
+                            }
+                            Column(Modifier.padding(if (compact) 16.dp else 22.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.Default.Book, contentDescription = null,
+                                        tint = colors.primary, modifier = Modifier.size(20.dp))
+                                    Text("STUDY DESK  /  START HERE", style = MaterialTheme.typography.labelSmall,
+                                        color = colors.onSurfaceVariant, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                                }
+                                Text("Bring your material in.", style = MaterialTheme.typography.headlineSmall,
+                                    color = colors.onSurface, fontWeight = FontWeight.Bold)
+                                Text("Build a study session from your own notes and files.",
+                                    style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                                Button(onClick = { viewModel.navigateTo("UPLOAD") },
+                                    colors = ButtonDefaults.buttonColors(containerColor = ElectricBlueDark, contentColor = Color.White),
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("home_import_notes_cta")) {
+                                    Text("Choose study material", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
                 }
-                val todayQuote = remember { quotes[java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR) % quotes.size] }
-
+            }
+            item {
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 20.dp,
-                    backgroundColor = CardDark,
-                    borderColor = GlassBorder
+                    cornerRadius = 24.dp,
+                    backgroundColor = colors.surface,
+                    borderColor = colors.outline
                 ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = ElectricBlue, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = todayQuote,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = PrimaryText,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 11.sp
-                        )
+                    Column(Modifier.fillMaxWidth().padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Your progress", style = MaterialTheme.typography.titleLarge,
+                            color = colors.onSurface, fontWeight = FontWeight.Bold)
+                        if (userProfile == null) {
+                            Text("Your progress will appear after your profile is available.",
+                                color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                        } else {
+                            Text("Semester progress", style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurfaceVariant)
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { animatedProgress },
+                                modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape)
+                            )
+                            Text("${(userProfile?.semesterProgressPercent ?: 0).coerceIn(0, 100)}% complete",
+                                style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                            Text("${userProfile?.streakDays ?: 0} day streak  •  ${userProfile?.xpPoints ?: 0} XP  •  ${userProfile?.coins ?: 0} coins",
+                                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                        }
                     }
                 }
             }
 
-            // Dashboard Stats Card (32.dp rounded, dark background)
             item {
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 32.dp,
-                    backgroundColor = SurfaceDark,
-                    borderColor = GlassBorder
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        ProgressRing(percentage = userProfile?.semesterProgressPercent ?: 0, radius = 44.dp, strokeWidth = 8.dp)
-
-                        Spacer(modifier = Modifier.width(18.dp))
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            // Streak pill with pulsing fire
-                            AnimatedStreakFlame(streakDays = userProfile?.streakDays ?: 0)
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            // Current goal container
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(Color(0x0DFFFFFF))
-                                    .padding(12.dp)
-                            ) {
-                                Column {
-                                    Text(
-                                        text = "CURRENT STREAK & XP",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MutedText
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = "${userProfile?.xpPoints ?: 0} XP  •  ${userProfile?.coins ?: 0} Coins",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = PrimaryText,
-                                        fontSize = 13.sp
-                                    )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Study tools", style = MaterialTheme.typography.titleLarge,
+                        color = colors.onSurface, fontWeight = FontWeight.Bold)
+                    val tools = listOf(
+                        Triple("Notes", Icons.Default.Book, "SEARCH"),
+                        Triple("Questions", Icons.Default.Folder, "QUESTION_BANK"),
+                        Triple("Documents", Icons.Default.Storage, "UPLOAD"),
+                        Triple("AI Tutor", Icons.Default.Psychology, "AI_CHAT"),
+                        Triple("Flashcards", Icons.Default.AutoAwesome, "FLASHCARDS"),
+                        Triple("Bookmarks", Icons.Default.Bookmark, "REVISION")
+                    )
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val columns = when {
+                            maxWidth >= 600.dp -> 3
+                            maxWidth >= 240.dp -> 2
+                            else -> 1
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            for (row in tools.chunked(columns)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    for (index in 0 until columns) {
+                                        if (index < row.size) {
+                                            val tool = row[index]
+                                            QuickAccessTile(label = tool.first, icon = tool.second,
+                                                containerColor = colors.primary, modifier = Modifier.weight(1f),
+                                                onClick = { viewModel.navigateTo(tool.third) })
+                                        } else Spacer(Modifier.weight(1f))
+                                    }
                                 }
                             }
                         }
@@ -394,71 +389,31 @@ fun HomeScreen(
                 }
             }
 
-            // Quick Access Section
             item {
-                Column {
-                    Text(
-                        text = "Quick Access",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = PrimaryText,
-                        modifier = Modifier.padding(bottom = 12.dp)
-                    )
-
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth().testTag("home_ben_companion"),
+                    cornerRadius = 20.dp,
+                    backgroundColor = colors.surface,
+                    borderColor = colors.outline,
+                    onClick = { showDailyWelcomeDialog = true }
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        QuickAccessTile(
-                            label = "Notes",
-                            icon = Icons.Default.Book,
-                            containerColor = ElectricBlue,
-                            modifier = Modifier.weight(1f),
-                            onClick = { viewModel.navigateTo("SEARCH") }
-                        )
-                        QuickAccessTile(
-                            label = "Questions",
-                            icon = Icons.Default.Folder,
-                            containerColor = StatusSuccess,
-                            modifier = Modifier.weight(1f),
-                            onClick = { viewModel.navigateTo("QUESTION_BANK") }
-                        )
-                        QuickAccessTile(
-                            label = "Documents",
-                            icon = Icons.Default.Storage,
-                            containerColor = CyberPurple,
-                            modifier = Modifier.weight(1f),
-                            onClick = { viewModel.navigateTo("UPLOAD") }
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        QuickAccessTile(
-                            label = "AI Tutor",
-                            icon = Icons.Default.Psychology,
-                            containerColor = StatusWarning,
-                            modifier = Modifier.weight(1f),
-                            onClick = { viewModel.navigateTo("AI_CHAT") }
-                        )
-                        QuickAccessTile(
-                            label = "Flashcards",
-                            icon = Icons.Default.AutoAwesome,
-                            containerColor = CyberPink,
-                            modifier = Modifier.weight(1f),
-                            onClick = { viewModel.navigateTo("FLASHCARDS") }
-                        )
-                        QuickAccessTile(
-                            label = "Bookmarks",
-                            icon = Icons.Default.Bookmark,
-                            containerColor = FlameOrange,
-                            modifier = Modifier.weight(1f),
-                            onClick = { viewModel.navigateTo("REVISION") }
-                        )
+                        Box(
+                            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
+                                .background(colors.primary.copy(alpha = 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = colors.onSurface)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("Ben companion", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                            Text("Open your daily learning session", style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant)
+                        }
                     }
                 }
             }
@@ -471,7 +426,7 @@ fun HomeScreen(
                         .clickable { viewModel.navigateTo("QUESTION_BANK") }
                         .testTag("home_question_bank_banner"),
                     cornerRadius = 24.dp,
-                    backgroundColor = CardDark,
+                    backgroundColor = colors.surface,
                     borderColor = ElectricBlue.copy(alpha = 0.6f)
                 ) {
                     Row(
@@ -504,34 +459,19 @@ fun HomeScreen(
                             Spacer(modifier = Modifier.width(14.dp))
 
                             Column {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = "Question Paper Bank",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = PrimaryText,
-                                        fontSize = 15.sp
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(ElectricBlue)
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
-                                        Text("AI ENHANCED", color = Color.Black, fontWeight = FontWeight.Black, fontSize = 8.sp)
-                                    }
-                                }
-
+                                Text(
+                                    text = "Question Paper Bank",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.onSurface
+                                )
                                 Spacer(modifier = Modifier.height(2.dp))
 
                                 Text(
-                                    text = "IA 1, IA 2, Model & Semester papers with Gemini AI mark categorization & answers",
+                                    text = "Explore internal, model and semester question papers.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = SecondaryText,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    color = colors.onSurfaceVariant,
+                                    fontSize = 12.sp
                                 )
                             }
                         }
@@ -548,67 +488,27 @@ fun HomeScreen(
                 }
             }
 
-            // Weekly Progress Graph Card
             item {
                 GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 28.dp,
-                    backgroundColor = SurfaceDark,
-                    borderColor = GlassBorder
+                    modifier = Modifier.fillMaxWidth().testTag("home_subject_summary"),
+                    cornerRadius = 20.dp,
+                    backgroundColor = colors.surface,
+                    borderColor = colors.outline
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                    Column(Modifier.fillMaxWidth().padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Your library", style = MaterialTheme.typography.titleMedium,
+                            color = colors.onSurface, fontWeight = FontWeight.Bold)
+                        Text("${subjectsList.size} subjects • ${subjectsList.count { it.isFavorite }} favorites",
+                            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                        TextButton(
+                            onClick = { showCreateDialog = true },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("create_subject_fab")
                         ) {
-                            Column {
-                                Text(
-                                    text = "Weekly Activity",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = PrimaryText
-                                )
-                                Text(
-                                    text = if ((userProfile?.streakDays ?: 0) > 0) "${String.format("%.1f", (userProfile?.streakDays ?: 0) * 1.5f)} hrs logged this week" else "0.0 hrs logged this week (Not started)",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MutedText,
-                                    fontSize = 12.sp
-                                )
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(StatusSuccess.copy(alpha = 0.15f))
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = "+18% vs LAST WEEK",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = StatusSuccess,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                            Icon(Icons.Default.Add, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Create subject", color = colors.onSurface)
                         }
-
-                        Spacer(modifier = Modifier.height(18.dp))
-
-                        val weeklyData = listOf(
-                            "Mon" to 0.4f,
-                            "Tue" to 0.6f,
-                            "Wed" to 0.9f,
-                            "Thu" to 0.3f,
-                            "Fri" to 0.5f,
-                            "Sat" to 0.75f,
-                            "Sun" to 0.4f
-                        )
-                        AnimatedBarChart(data = weeklyData)
                     }
                 }
             }
@@ -624,7 +524,7 @@ fun HomeScreen(
                         text = "My Subjects",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = PrimaryText
+                        color = colors.onSurface
                     )
                     TextButton(onClick = { viewModel.navigateTo("SEARCH") }) {
                         Text(
@@ -652,7 +552,7 @@ fun HomeScreen(
                             Icon(
                                 imageVector = Icons.Default.Folder,
                                 contentDescription = null,
-                                tint = MutedText,
+                                tint = colors.onSurfaceVariant,
                                 modifier = Modifier.size(48.dp)
                             )
                             Spacer(modifier = Modifier.height(10.dp))
@@ -660,13 +560,13 @@ fun HomeScreen(
                                 text = "No Subjects Available",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = PrimaryText
+                                color = colors.onSurface
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Tap '+' below to create a new subject and syllabus units.",
+                                text = "Create a subject to organize notes and syllabus units.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = SecondaryText,
+                                color = colors.onSurfaceVariant,
                                 fontSize = 12.sp
                             )
                         }
@@ -704,30 +604,6 @@ fun HomeScreen(
                 }
             }
         }
-
-        // Floating Action Button (+ Create Subject) with gentle pulsing scale
-        FloatingActionButton(
-            onClick = { showCreateDialog = true },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(bottom = 90.dp, end = 20.dp)
-                .scale(fabScale)
-                .testTag("create_subject_fab"),
-            containerColor = ElectricBlue,
-            contentColor = PrimaryText,
-            shape = RoundedCornerShape(20.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = "Create Subject"
-            )
-        }
-
-        // Ben AI Companion Floating Floating Action Widget
-        FloatingBenWidget(
-            onOpenBenTutor = { showDailyWelcomeDialog = true },
-            modifier = Modifier.align(Alignment.BottomEnd)
-        )
 
         // Ben Daily Welcome Dialog
         if (showDailyWelcomeDialog) {
@@ -797,6 +673,7 @@ fun SubjectCardItem(
     onEdit: () -> Unit = {},
     onDelete: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     var showMenu by remember { mutableStateOf(false) }
 
     GlassCard(
@@ -804,8 +681,8 @@ fun SubjectCardItem(
             .fillMaxWidth()
             .testTag("subject_card_${subject.id}"),
         cornerRadius = 28.dp,
-        backgroundColor = CardDark,
-        borderColor = if (subject.isFavorite) ElectricBlue.copy(alpha = 0.5f) else GlassBorder,
+        backgroundColor = colors.surface,
+        borderColor = if (subject.isFavorite) ElectricBlue.copy(alpha = 0.5f) else colors.outline,
         onClick = onSelect
     ) {
         Column(
@@ -818,7 +695,7 @@ fun SubjectCardItem(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
                             .size(46.dp)
@@ -843,7 +720,7 @@ fun SubjectCardItem(
                                 else -> Icons.Default.Book
                             },
                             contentDescription = subject.name,
-                            tint = PrimaryText,
+                            tint = Color.White,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -855,30 +732,30 @@ fun SubjectCardItem(
                             text = subject.name,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = PrimaryText,
+                            color = colors.onSurface,
                             fontSize = 15.sp
                         )
                         Text(
                             text = "${subject.code} • ${subject.semester}",
                             style = MaterialTheme.typography.bodyMedium,
                             fontSize = 11.sp,
-                            color = SecondaryText
+                            color = colors.onSurfaceVariant
                         )
                     }
                 }
 
                 Box {
                     IconButton(onClick = { showMenu = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "Options", tint = SecondaryText)
+                        Icon(Icons.Default.MoreVert, contentDescription = "Options", tint = colors.onSurfaceVariant)
                     }
 
                     DropdownMenu(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
-                        modifier = Modifier.background(SurfaceDark)
+                        modifier = Modifier.background(colors.surfaceVariant)
                     ) {
                         DropdownMenuItem(
-                            text = { Text(if (subject.isFavorite) "Unfavorite" else "Favorite", color = PrimaryText) },
+                            text = { Text(if (subject.isFavorite) "Unfavorite" else "Favorite", color = colors.onSurface) },
                             leadingIcon = { Icon(Icons.Default.Favorite, contentDescription = null, tint = ElectricBlue) },
                             onClick = {
                                 onToggleFavorite()
@@ -886,7 +763,7 @@ fun SubjectCardItem(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Edit Subject", color = PrimaryText) },
+                            text = { Text("Edit Subject", color = colors.onSurface) },
                             leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null, tint = ElectricBlue) },
                             onClick = {
                                 onEdit()
@@ -914,12 +791,12 @@ fun SubjectCardItem(
                         .fillMaxWidth()
                         .height(6.dp)
                         .clip(CircleShape)
-                        .background(Color(0x0DFFFFFF))
+                        .background(colors.surfaceVariant)
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
-                            .fillMaxWidth(subject.completionPercentage / 100f)
+                            .fillMaxWidth((subject.completionPercentage / 100f).coerceIn(0f, 1f))
                             .clip(CircleShape)
                             .background(
                                 if (subject.iconCategory == "CODE") CyberPurple else ElectricBlue
@@ -934,7 +811,7 @@ fun SubjectCardItem(
                     Text(
                         text = "${subject.completionPercentage}% Complete",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MutedText,
+                        color = colors.onSurfaceVariant,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -951,21 +828,21 @@ fun SubjectCardItem(
                 Button(
                     onClick = onSelect,
                     modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = SurfaceDark),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.surfaceVariant),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text("Continue", color = PrimaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Continue", color = colors.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
 
                 Button(
                     onClick = onAiClick,
                     modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = ElectricBlue),
+                    colors = ButtonDefaults.buttonColors(containerColor = ElectricBlueDark, contentColor = Color.White),
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Icon(Icons.Default.AutoAwesome, contentDescription = "AI", modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("AI Tutor", color = PrimaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("AI Tutor", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -1148,16 +1025,16 @@ fun QuickAccessTile(
     modifier: Modifier = Modifier
 ) {
     GlassCard(
-        modifier = modifier.height(84.dp),
+        modifier = modifier.heightIn(min = 104.dp),
         cornerRadius = 16.dp,
-        backgroundColor = CardDark,
-        borderColor = GlassBorder,
+        backgroundColor = MaterialTheme.colorScheme.surface,
+        borderColor = MaterialTheme.colorScheme.outline,
         onClick = onClick
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(8.dp),
+                .fillMaxWidth()
+                .padding(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -1165,13 +1042,13 @@ fun QuickAccessTile(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(containerColor),
+                    .background(containerColor.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
-                    contentDescription = label,
-                    tint = Color.White,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -1179,11 +1056,8 @@ fun QuickAccessTile(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = PrimaryText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
     }

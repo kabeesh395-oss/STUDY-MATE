@@ -59,6 +59,11 @@ fun DashboardAnalyticsScreen(
     modifier: Modifier = Modifier
 ) {
     val userProfile by viewModel.userProfile.collectAsState(initial = null)
+    val subjects by viewModel.subjects.collectAsState()
+    val notes by viewModel.notes.collectAsState()
+    val flashcards by viewModel.flashcards.collectAsState()
+    val quizzes by viewModel.quizQuestions.collectAsState()
+    val totalItems = notes.size + flashcards.size + quizzes.size
 
     Box(
         modifier = modifier
@@ -114,7 +119,7 @@ fun DashboardAnalyticsScreen(
                 ) {
                     val studyHrs = if ((userProfile?.streakDays ?: 0) > 0) "${String.format("%.1f", (userProfile?.streakDays ?: 0) * 1.5f)} hrs" else "0.0 hrs"
                     AnalyticsStatPill("Total Study", studyHrs, if ((userProfile?.streakDays ?: 0) > 0) "+18%" else "0%", Icons.Default.Schedule, Modifier.weight(1f))
-                    AnalyticsStatPill("Quiz Accuracy", "88%", "+5%", Icons.Default.CheckCircle, Modifier.weight(1f))
+                    AnalyticsStatPill("Subjects", subjects.size.toString(), "In your library", Icons.Default.CheckCircle, Modifier.weight(1f))
                 }
             }
 
@@ -123,8 +128,8 @@ fun DashboardAnalyticsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    AnalyticsStatPill("Mastered Cards", "142", "+24", Icons.Default.Psychology, Modifier.weight(1f))
-                    AnalyticsStatPill("Streak Record", "12 Days", "Best 14", Icons.Default.EmojiEvents, Modifier.weight(1f))
+                    AnalyticsStatPill("Study items", totalItems.toString(), "Notes + practice", Icons.Default.Psychology, Modifier.weight(1f))
+                    AnalyticsStatPill("Current streak", "${userProfile?.streakDays ?: 0} days", "Current", Icons.Default.EmojiEvents, Modifier.weight(1f))
                 }
             }
 

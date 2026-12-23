@@ -53,3 +53,9 @@ The Android CI workflow runs:
 - `./gradlew assembleDebug --stacktrace`
 
 See the [Android CI workflow](.github/workflows/android.yml) for the authoritative build steps. CI results do not replace testing the installed APK on a physical device.
+
+## Smart Notes import
+
+The Upload Notes screen reads UTF-8 TXT, DOCX body text and PPTX slide text locally on an IO dispatcher. It orders slide parts by number, which may differ from custom presentation order. Notes and metadata are excluded. Up to five files can be staged. Each file is limited to 20,000 characters, 1,500 ZIP entries, 16 MiB expanded data and 2 MiB per selected XML part. Unsupported, unreadable or oversized inputs require pasted text. Review the editable text before generating notes. Saved text uses its actual UTF-8 byte count. AI generation may send that text to the configured service.
+
+PDF, legacy binary Office formats and image/scan OCR are still unsupported. This does not add Question Paper Bank analysis. Run `./gradlew testDebugUnitTest --tests '*StudyTextReaderTest'` for parser regressions.

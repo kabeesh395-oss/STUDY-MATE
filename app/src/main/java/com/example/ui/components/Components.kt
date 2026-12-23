@@ -80,6 +80,7 @@ import com.example.ui.theme.CardBorderDark
 import com.example.ui.theme.CardDark
 import com.example.ui.theme.CyberPurple
 import com.example.ui.theme.ElectricBlue
+import com.example.ui.theme.ElectricBlueDark
 import com.example.ui.theme.ElectricBlueLight
 import com.example.ui.theme.SecondaryText
 import com.example.ui.theme.FlameOrange
@@ -457,6 +458,8 @@ fun BottomNavBar(
     onNavigate: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = MaterialTheme.colorScheme
+    val accent = if (colors.background == com.example.ui.theme.BgDark) ElectricBlueLight else ElectricBlueDark
     val items = listOf(
         NavItem("HOME", "Home", Icons.Default.Home),
         NavItem("QUESTION_BANK", "Library", Icons.Default.Folder),
@@ -469,9 +472,9 @@ fun BottomNavBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, GlassBorder, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+            .border(1.dp, colors.outline, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
             .navigationBarsPadding(),
-        color = BgDark.copy(alpha = 0.88f),
+        color = colors.surface,
         tonalElevation = 6.dp
     ) {
         Row(
@@ -491,7 +494,7 @@ fun BottomNavBar(
                 )
 
                 val iconColor by animateColorAsState(
-                    targetValue = if (isSelected) ElectricBlue else SecondaryText,
+                    targetValue = if (isSelected) accent else colors.onSurfaceVariant,
                     animationSpec = tween(200),
                     label = "navIconColor"
                 )
@@ -501,7 +504,7 @@ fun BottomNavBar(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(if (isSelected) ElectricBlue.copy(alpha = 0.12f) else Color.Transparent)
+                        .background(if (isSelected) accent.copy(alpha = 0.12f) else Color.Transparent)
                         .clickable { onNavigate(item.route) }
                         .padding(vertical = 6.dp)
                         .testTag("nav_item_${item.route.lowercase()}")
@@ -538,7 +541,7 @@ fun BottomNavBar(
                                 .width(if (isSelected) 14.dp else 0.dp)
                                 .height(2.dp)
                                 .clip(RoundedCornerShape(1.dp))
-                                .background(if (isSelected) ElectricBlue else Color.Transparent)
+                                .background(if (isSelected) accent else Color.Transparent)
                         )
                     }
                 }
