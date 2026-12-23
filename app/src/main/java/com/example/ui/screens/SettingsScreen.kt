@@ -25,6 +25,11 @@ import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.example.data.remote.OpenRouterFreeClient
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -70,12 +75,16 @@ fun SettingsScreen(
 
     var selectedAccent by remember(profile) { mutableStateOf(profile?.accentColorHex ?: "#3B82F6") }
     var selectedLanguage by remember(profile) { mutableStateOf(profile?.selectedLanguage ?: "English") }
-    var selectedModel by remember(profile) { mutableStateOf(profile?.selectedAiModel ?: "gemini-3.5-flash") }
+    val selectedModel = OpenRouterFreeClient.MODEL
+    val colors = MaterialTheme.colorScheme
+    val freeEnabled by OpenRouterFreeClient.enabled.collectAsState()
+    var keyInput by remember { mutableStateOf("") }
+    var keyNotice by remember { mutableStateOf("") }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(BgDark)
+            .background(colors.background)
     ) {
         LazyColumn(
             modifier = Modifier
@@ -94,16 +103,16 @@ fun SettingsScreen(
                         onClick = { viewModel.navigateTo("HOME") },
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(CardDark)
+                            .background(colors.surface)
                     ) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = PrimaryText)
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = colors.onSurface)
                     }
 
                     Text(
                         text = "Settings",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = PrimaryText
+                        color = colors.onSurface
                     )
 
                     Spacer(modifier = Modifier.size(48.dp))
@@ -117,8 +126,8 @@ fun SettingsScreen(
                         .fillMaxWidth()
                         .clickable { viewModel.navigateTo("PROFILE") },
                     cornerRadius = 16.dp,
-                    backgroundColor = CardDark,
-                    borderColor = GlassBorder
+                    backgroundColor = colors.surface,
+                    borderColor = colors.outline
                 ) {
                     Row(
                         modifier = Modifier
@@ -132,14 +141,14 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(CircleShape)
-                                    .background(SurfaceDark)
-                                    .border(1.dp, GlassBorder, CircleShape),
+                                    .background(colors.surfaceVariant)
+                                    .border(1.dp, colors.outline, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 androidx.compose.material3.Icon(
                                     imageVector = androidx.compose.material.icons.Icons.Default.Person,
                                     contentDescription = "User",
-                                    tint = PrimaryText,
+                                    tint = colors.onSurface,
                                     modifier = Modifier.size(24.dp)
                                 )
                             }
@@ -151,14 +160,14 @@ fun SettingsScreen(
                                     text = profile?.name?.ifBlank { "Kabeesh N" } ?: "Kabeesh N",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = PrimaryText,
+                                    color = colors.onSurface,
                                     fontSize = 15.sp
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "kabeeshn@gmail.com",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = SecondaryText,
+                                    color = colors.onSurfaceVariant,
                                     fontSize = 12.sp
                                 )
                             }
@@ -168,7 +177,7 @@ fun SettingsScreen(
                             text = ">",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = SecondaryText
+                            color = colors.onSurfaceVariant
                         )
                     }
                 }
@@ -274,14 +283,14 @@ fun SettingsScreen(
             item {
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    backgroundColor = CardDark,
-                    borderColor = GlassBorder
+                    backgroundColor = colors.surface,
+                    borderColor = colors.outline
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.ColorLens, contentDescription = null, tint = ElectricBlue)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Primary Accent Color", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PrimaryText)
+                            Text("Primary Accent Color", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = colors.onSurface)
                         }
 
                         Spacer(modifier = Modifier.height(14.dp))
@@ -315,14 +324,14 @@ fun SettingsScreen(
             item {
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    backgroundColor = CardDark,
-                    borderColor = GlassBorder
+                    backgroundColor = colors.surface,
+                    borderColor = colors.outline
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Language, contentDescription = null, tint = ElectricBlue)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("AI Explanation Language", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PrimaryText)
+                            Text("AI Explanation Language", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = colors.onSurface)
                         }
 
                         Spacer(modifier = Modifier.height(14.dp))
@@ -338,7 +347,7 @@ fun SettingsScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(if (isSel) ElectricBlue else BgDark)
+                                        .background(if (isSel) ElectricBlue else colors.background)
                                         .clickable {
                                             selectedLanguage = lang
                                             viewModel.updateSettings(selectedAccent, selectedLanguage, selectedModel)
@@ -349,7 +358,7 @@ fun SettingsScreen(
                                     Text(
                                         text = lang,
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = if (isSel) PrimaryText else SecondaryText,
+                                        color = if (isSel) colors.onSurface else colors.onSurfaceVariant,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -359,50 +368,35 @@ fun SettingsScreen(
                 }
             }
 
-            // Gemini Model Selector
+            // Explicit opt-in free-only AI
             item {
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    backgroundColor = CardDark,
-                    borderColor = GlassBorder
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = ElectricBlue)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Gemini AI Engine Model", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PrimaryText)
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        val models = listOf(
-                            "gemini-3.5-flash" to "Gemini 3.5 Flash (Ultra Fast)",
-                            "gemini-3.1-pro-preview" to "Gemini 3.1 Pro (Deep Complex Reasoning)"
+                GlassCard(modifier = Modifier.fillMaxWidth(), backgroundColor = colors.surface, borderColor = colors.outline) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Free AI", style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold, color = colors.onSurface)
+                        Text("Llama 3.3 via OpenRouter. No paid fallback. When enabled, your questions and relevant study text are sent to the provider; do not share sensitive material.",
+                            color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                        Text(if (freeEnabled) "Enabled for this session • connection not verified" else "Offline • no API key",
+                            color = colors.onSurface, style = MaterialTheme.typography.labelMedium)
+                        OutlinedTextField(
+                            value = keyInput, onValueChange = { keyInput = it },
+                            label = { Text("OpenRouter API key") }, singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth()
                         )
-
-                        models.forEach { (key, label) ->
-                            val isSel = selectedModel == key
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (isSel) ElectricBlue.copy(alpha = 0.2f) else BgDark)
-                                    .border(1.dp, if (isSel) ElectricBlue else GlassBorder, RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        selectedModel = key
-                                        viewModel.updateSettings(selectedAccent, selectedLanguage, selectedModel)
-                                    }
-                                    .padding(14.dp)
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (isSel) PrimaryText else SecondaryText,
-                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal
-                                )
-                            }
+                        Button(onClick = {
+                            keyNotice = if (OpenRouterFreeClient.configureSession(keyInput)) "Free AI enabled for this session." else "Enter a valid key."
+                            keyInput = ""
+                        }, enabled = keyInput.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                            Text("Enable free AI")
                         }
+                        if (freeEnabled) OutlinedButton(onClick = {
+                            OpenRouterFreeClient.clearSession()
+                            keyInput = ""
+                            keyNotice = "Free AI disabled."
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Disable free AI") }
+                        if (keyNotice.isNotBlank()) Text(keyNotice, color = colors.onSurfaceVariant)
+                        Text("Key remains only in memory until the app process ends. Notes and stored materials are usable offline.",
+                            color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -411,14 +405,14 @@ fun SettingsScreen(
             item {
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    backgroundColor = CardDark,
-                    borderColor = GlassBorder
+                    backgroundColor = colors.surface,
+                    borderColor = colors.outline
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Notifications, contentDescription = null, tint = ElectricBlue)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("StudyMate AI Branding & Notifications", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PrimaryText)
+                            Text("StudyMate AI Branding & Notifications", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = colors.onSurface)
                         }
 
                         Spacer(modifier = Modifier.height(6.dp))
@@ -426,7 +420,7 @@ fun SettingsScreen(
                         Text(
                             text = "Status bar notifications use the official StudyMate monochrome 'S' lightning logo and Electric Blue theme.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = SecondaryText,
+                            color = colors.onSurfaceVariant,
                             fontSize = 11.sp
                         )
 
@@ -448,7 +442,7 @@ fun SettingsScreen(
                                         .padding(vertical = 10.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("🤖 AI Insight", color = PrimaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text("🤖 AI Insight", color = colors.onSurface, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
 
                                 Box(
@@ -461,7 +455,7 @@ fun SettingsScreen(
                                         .padding(vertical = 10.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("🔥 Streak Alert", color = PrimaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text("🔥 Streak Alert", color = colors.onSurface, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
 
@@ -479,7 +473,7 @@ fun SettingsScreen(
                                         .padding(vertical = 10.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("📝 Exam Alert", color = PrimaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text("📝 Exam Alert", color = colors.onSurface, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
 
                                 Box(
@@ -492,7 +486,7 @@ fun SettingsScreen(
                                         .padding(vertical = 10.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("🏆 Level Up XP", color = PrimaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text("🏆 Level Up XP", color = colors.onSurface, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
 
@@ -521,8 +515,8 @@ fun SettingsScreen(
             item {
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    backgroundColor = CardDark,
-                    borderColor = GlassBorder
+                    backgroundColor = colors.surface,
+                    borderColor = colors.outline
                 ) {
                     Row(
                         modifier = Modifier
@@ -534,8 +528,8 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .size(56.dp)
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(BgDark)
-                                .border(1.dp, GlassBorder, RoundedCornerShape(16.dp)),
+                                .background(colors.background)
+                                .border(1.dp, colors.outline, RoundedCornerShape(16.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Image(
@@ -548,10 +542,10 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(14.dp))
 
                         Column {
-                            Text("StudyMate AI v1.0", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PrimaryText)
+                            Text("StudyMate AI v1.0", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = colors.onSurface)
                             Text("LEARN • FOCUS • ACHIEVE", style = MaterialTheme.typography.bodySmall, color = ElectricBlue, fontWeight = FontWeight.Bold, fontSize = 10.sp)
                             Spacer(modifier = Modifier.height(2.dp))
-                            Text("Production Ready • Built with Gemini & Firebase", style = MaterialTheme.typography.bodySmall, color = SecondaryText, fontSize = 10.sp)
+                            Text("Free-first study workspace", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, fontSize = 10.sp)
                         }
                     }
                 }
@@ -562,6 +556,7 @@ fun SettingsScreen(
 
 @Composable
 fun ColorSwatchPill(hex: String, color: Color, label: String, isSelected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.clickable { onClick() }
@@ -571,9 +566,9 @@ fun ColorSwatchPill(hex: String, color: Color, label: String, isSelected: Boolea
                 .size(36.dp)
                 .clip(CircleShape)
                 .background(color)
-                .border(if (isSelected) 3.dp else 0.dp, PrimaryText, CircleShape)
+                .border(if (isSelected) 3.dp else 0.dp, colors.onSurface, CircleShape)
         )
         Spacer(modifier = Modifier.height(4.dp))
-        Text(text = label, style = MaterialTheme.typography.labelMedium, fontSize = 10.sp, color = SecondaryText)
+        Text(text = label, style = MaterialTheme.typography.labelMedium, fontSize = 10.sp, color = colors.onSurfaceVariant)
     }
 }

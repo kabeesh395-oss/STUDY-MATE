@@ -374,7 +374,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             )
             repository.saveUploadedFile(uploadedFile)
 
-            _uploadProgressText.value = "Gemini AI extracting 50-word summary & key points..."
+            _uploadProgressText.value = "Optional AI extracting 50-word summary & key points..."
             val promptSummary = "Generate a concise 50-word executive summary for:\n\n$rawContent"
             val summary = uploadedAiText(repository.generateAiResponse(promptSummary, "Summarize in under 50 words clearly."))
             delay(400)
@@ -489,7 +489,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             // 1. Capture previous chat history BEFORE adding current message for multi-turn memory
-            val recentHistory = chatMessages.value.takeLast(8)
+            val recentHistory = chatMessages.value.filter { it.sender == "USER" || it.sender == "AI" }.takeLast(8)
             val historyText = if (recentHistory.isNotEmpty()) {
                 "[CONVERSATION HISTORY]:\n" +
                 recentHistory.joinToString("\n") { msg ->
@@ -592,18 +592,23 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 "[STUDY DOCUMENTS]:\n\n" + fallbackDocs.joinToString("\n\n---\n\n") + "\n\n"
             } else ""
 
-            val fullPromptToGemini = buildString {
+            val fullPromptToAi = buildString {
                 if (historyText.isNotBlank()) append(historyText)
                 if (documentContext.isNotBlank()) append(documentContext)
                 append("[CURRENT USER QUESTION]:\n").append(fullUserPrompt)
             }
 
             val aiResponseText = repository.generateAiResponse(
-                prompt = fullPromptToGemini,
+                prompt = fullPromptToAi,
                 systemPrompt = systemInstruction,
                 modelOverride = userProfile.value?.selectedAiModel
             )
 
+            if (uploadedAiText(aiResponseText).isBlank()) {
+                repository.addChatMessage(ChatMessageEntity(sender = "SYSTEM", message = aiResponseText))
+                _isAiThinking.value = false
+                return@launch
+            }
             val isCode = aiResponseText.contains("```")
             val aiMsg = ChatMessageEntity(
                 sender = "AI",
