@@ -290,47 +290,39 @@ fun HomeScreen(
             }
 
             item {
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 24.dp,
-                    backgroundColor = colors.primaryContainer,
-                    borderColor = colors.outline
-                ) {
-                    Column(
-                        Modifier.fillMaxWidth()
-                            .background(Brush.linearGradient(listOf(
-                                colors.primaryContainer,
-                                lerp(colors.primaryContainer, colors.primary, 0.12f)
-                            )))
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(14.dp))
-                                .background(colors.onPrimaryContainer.copy(alpha = 0.12f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.Book, contentDescription = null,
-                                tint = colors.onPrimaryContainer, modifier = Modifier.size(24.dp))
-                        }
-                        Text("Make your notes work for you",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = colors.onPrimaryContainer, fontWeight = FontWeight.Bold)
-                        Text("Import your study material to start a new learning session.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onPrimaryContainer)
-                        Button(
-                            onClick = { viewModel.navigateTo("UPLOAD") },
-                            colors = ButtonDefaults.buttonColors(containerColor = ElectricBlueDark, contentColor = Color.White),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                .testTag("home_import_notes_cta")
-                        ) {
-                            Text("Import study material", color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val compact = maxWidth < 380.dp
+                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 8.dp,
+                        backgroundColor = colors.surface, borderColor = colors.outline) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Row(Modifier.fillMaxWidth().height(8.dp)) {
+                                Box(Modifier.weight(1f).fillMaxHeight().background(ElectricBlueDark))
+                                Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFFF2BA27)))
+                                Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFFED642E)))
+                            }
+                            Column(Modifier.padding(if (compact) 16.dp else 22.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.Default.Book, contentDescription = null,
+                                        tint = colors.primary, modifier = Modifier.size(20.dp))
+                                    Text("STUDY DESK  /  START HERE", style = MaterialTheme.typography.labelSmall,
+                                        color = colors.onSurfaceVariant, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                                }
+                                Text("Bring your material in.", style = MaterialTheme.typography.headlineSmall,
+                                    color = colors.onSurface, fontWeight = FontWeight.Bold)
+                                Text("Build a study session from your own notes and files.",
+                                    style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                                Button(onClick = { viewModel.navigateTo("UPLOAD") },
+                                    colors = ButtonDefaults.buttonColors(containerColor = ElectricBlueDark, contentColor = Color.White),
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("home_import_notes_cta")) {
+                                    Text("Choose study material", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
                         }
                     }
                 }
             }
-
             item {
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
