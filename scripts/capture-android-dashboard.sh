@@ -5,7 +5,6 @@ apk="${1:?APK required}"
 out="${2:?output directory required}"
 package="com.aistudio.studymate.ai.app"
 activity="com.example.MainActivity"
-marker="Make your notes work for you"
 [[ "${CI:-}" == "true" && "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == "1" ]] || { echo "Refusing screenshot reset outside a CI emulator" >&2; exit 1; }
 mkdir -p "$out"
 adb install -r -g "$apk"
@@ -15,12 +14,26 @@ adb shell pm clear "$package"
 adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS || true
 adb shell am start -W -n "$package/$activity"
 
+# Use the dashboard's app-owned accessibility controls, not changeable headline copy.
+dashboard_is_visible() {
+  python3 - "$1" "$package" <<'PY'
+import sys, xml.etree.ElementTree as ET
+
+try:
+    nodes = ET.parse(sys.argv[1]).iter("node")
+    controls = {node.get("content-desc") for node in nodes if node.get("package") == sys.argv[2]}
+except (OSError, ET.ParseError):
+    sys.exit(1)
+sys.exit(0 if {"StudyMate AI", "Switch theme"} <= controls else 1)
+PY
+}
+
 # Verify the dashboard is actually visible, not the launcher, splash or permission dialog.
 wait_for_dashboard() {
   for attempt in $(seq 1 15); do
     if timeout 15s adb shell uiautomator dump /sdcard/dashboard-preview.xml >/dev/null 2>&1 &&
       adb shell cat /sdcard/dashboard-preview.xml > "$out/window.xml" &&
-      grep -Fq "$marker" "$out/window.xml" && grep -Fq "$package" "$out/window.xml"; then
+      dashboard_is_visible "$out/window.xml"; then
       return 0
     fi
     sleep 2
