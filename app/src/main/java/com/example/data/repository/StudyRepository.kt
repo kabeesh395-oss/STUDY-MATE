@@ -13,8 +13,15 @@ import com.example.data.local.entities.SubjectEntity
 import com.example.data.local.entities.UnitEntity
 import com.example.data.local.entities.UploadedFileEntity
 import com.example.data.local.entities.UserProfileEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
+import java.io.IOException
+import java.util.UUID
 
 class StudyRepository(val appDao: AppDao) {
 
@@ -145,110 +152,131 @@ class StudyRepository(val appDao: AppDao) {
         customTitle: String? = null,
         fileTypeOverride: String? = null,
         onProgress: (stepText: String) -> Unit
-    ): List<QuestionPaperEntity> {
+    ): List<QuestionPaperEntity> = withContext(Dispatchers.IO) {
         val savedPapers = mutableListOf<QuestionPaperEntity>()
+        val allocatedFiles = mutableListOf<java.io.File>()
+        val distinctUris = uris.distinct()
         val contentResolver = context.contentResolver
         val papersDir = java.io.File(context.filesDir, "uploaded_papers")
-        if (!papersDir.exists()) {
-            papersDir.mkdirs()
+        if (!papersDir.isDirectory && !papersDir.mkdirs()) {
+            throw IOException("Unable to prepare local paper storage.")
         }
 
-        uris.forEachIndexed { index, uri ->
-            onProgress("Processing document ${index + 1} of ${uris.size}...")
+        var committed = false
+        try {
+            distinctUris.forEachIndexed { index, uri ->
+                currentCoroutineContext().ensureActive()
+                onProgress("Processing document ${index + 1} of ${distinctUris.size}...")
 
-            var originalFileName: String? = null
-            var fileSize: Long = 0L
+                var originalFileName: String? = null
+                var fileSize: Long = 0L
 
-            try {
-                contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                    val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                    val sizeIndex = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
-                    if (cursor.moveToFirst()) {
-                        if (nameIndex != -1 && !cursor.isNull(nameIndex)) {
-                            originalFileName = cursor.getString(nameIndex)
-                        }
-                        if (sizeIndex != -1 && !cursor.isNull(sizeIndex)) {
-                            fileSize = cursor.getLong(sizeIndex)
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-
-            if (originalFileName.isNullOrBlank()) {
-                originalFileName = "Doc_${System.currentTimeMillis()}"
-            }
-
-            if (fileSize <= 0) {
                 try {
-                    contentResolver.openInputStream(uri)?.use { stream ->
-                        fileSize = stream.available().toLong()
+                    contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                        val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                        val sizeIndex = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                        if (cursor.moveToFirst()) {
+                            if (nameIndex != -1 && !cursor.isNull(nameIndex)) {
+                                originalFileName = cursor.getString(nameIndex)
+                            }
+                            if (sizeIndex != -1 && !cursor.isNull(sizeIndex)) {
+                                fileSize = cursor.getLong(sizeIndex)
+                            }
+                        }
                     }
                 } catch (e: Exception) {
-                    fileSize = 1024L
+                    e.printStackTrace()
                 }
-            }
 
-            val formattedSize = if (fileSize >= 1024 * 1024) {
-                "%.1f MB".format(fileSize / (1024.0 * 1024.0))
-            } else {
-                "%.0f KB".format((fileSize / 1024.0).coerceAtLeast(1.0))
-            }
-
-            val fileExt = originalFileName!!.substringAfterLast('.', "").lowercase()
-            val detectedType = when {
-                fileExt in listOf("pdf") -> "PDF"
-                fileExt in listOf("ppt", "pptx") -> "PPT"
-                fileExt in listOf("doc", "docx") -> "DOCX"
-                fileExt in listOf("jpg", "jpeg", "png", "webp", "bmp", "heic") -> "IMAGE"
-                !fileTypeOverride.isNullOrBlank() && fileTypeOverride != "PDF" -> fileTypeOverride.uppercase()
-                fileExt.isNotBlank() -> fileExt.uppercase()
-                else -> "PDF"
-            }
-
-            val baseTitle = if (!customTitle.isNullOrBlank() && uris.size == 1) {
-                if (customTitle.contains(".")) customTitle else "$customTitle.${if (fileExt.isNotBlank()) fileExt else detectedType.lowercase()}"
-            } else {
-                originalFileName!!
-            }
-
-            val cleanBaseName = baseTitle.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-            var destinationFile = java.io.File(papersDir, cleanBaseName)
-            if (destinationFile.exists()) {
-                val nameWithoutExt = cleanBaseName.substringBeforeLast('.')
-                val extStr = if (cleanBaseName.contains('.')) "." + cleanBaseName.substringAfterLast('.') else ""
-                destinationFile = java.io.File(papersDir, "${nameWithoutExt}_${System.currentTimeMillis()}$extStr")
-            }
-
-            onProgress("Saving $cleanBaseName to persistent offline storage...")
-            contentResolver.openInputStream(uri)?.use { inputStream ->
-                java.io.FileOutputStream(destinationFile).use { outputStream ->
-                    inputStream.copyTo(outputStream)
+                if (originalFileName.isNullOrBlank()) {
+                    originalFileName = "Doc_${System.currentTimeMillis()}"
                 }
-            } ?: throw java.io.IOException("Unable to open input stream for file URI: $uri")
 
-            onProgress("Saved $cleanBaseName. Question extraction is unavailable, so no analysis was generated.")
+                if (fileSize <= 0) {
+                    try {
+                        contentResolver.openInputStream(uri)?.use { stream ->
+                            fileSize = stream.available().toLong()
+                        }
+                    } catch (e: Exception) {
+                        fileSize = 1024L
+                    }
+                }
 
-            val paperEntity = createUploadedQuestionPaper(
-                id = "qp_${System.currentTimeMillis()}_${(100..999).random()}",
-                fileName = baseTitle,
-                subject = subject,
-                examType = examType,
-                academicYear = academicYear,
-                department = department,
-                semester = semester,
-                fileType = detectedType,
-                fileSizeFormatted = formattedSize,
-                storagePath = destinationFile.absolutePath,
-                uploadDate = System.currentTimeMillis()
-            )
+                val formattedSize = if (fileSize >= 1024 * 1024) {
+                    "%.1f MB".format(fileSize / (1024.0 * 1024.0))
+                } else {
+                    "%.0f KB".format((fileSize / 1024.0).coerceAtLeast(1.0))
+                }
 
-            appDao.insertQuestionPaper(paperEntity)
-            savedPapers.add(paperEntity)
+                val fileExt = originalFileName!!.substringAfterLast('.', "").lowercase()
+                val detectedType = when {
+                    fileExt in listOf("pdf") -> "PDF"
+                    fileExt in listOf("ppt", "pptx") -> "PPT"
+                    fileExt in listOf("doc", "docx") -> "DOCX"
+                    fileExt in listOf("jpg", "jpeg", "png", "webp", "bmp", "heic") -> "IMAGE"
+                    !fileTypeOverride.isNullOrBlank() && fileTypeOverride != "PDF" -> fileTypeOverride.uppercase()
+                    fileExt.isNotBlank() -> fileExt.uppercase()
+                    else -> "PDF"
+                }
+
+                val baseTitle = if (!customTitle.isNullOrBlank() && distinctUris.size == 1) {
+                    if (customTitle.contains(".")) customTitle else "$customTitle.${if (fileExt.isNotBlank()) fileExt else detectedType.lowercase()}"
+                } else {
+                    originalFileName!!
+                }
+
+                val cleanBaseName = baseTitle.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                val paperId = "qp_" + UUID.randomUUID()
+                val preferredName = java.io.File(papersDir, cleanBaseName)
+                val destinationFile = if (preferredName.createNewFile()) {
+                    preferredName
+                } else {
+                    java.io.File(papersDir, "${paperId}_$cleanBaseName").also {
+                        if (!it.createNewFile()) throw IOException("Unable to allocate a paper file.")
+                    }
+                }
+                allocatedFiles.add(destinationFile)
+
+                onProgress("Preparing $cleanBaseName for offline storage...")
+                contentResolver.openInputStream(uri)?.use { inputStream ->
+                    java.io.FileOutputStream(destinationFile).use { outputStream ->
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val read = inputStream.read(buffer)
+                            if (read < 0) break
+                            outputStream.write(buffer, 0, read)
+                        }
+                    }
+                } ?: throw IOException("Unable to read a selected document.")
+
+                val paperEntity = createUploadedQuestionPaper(
+                    id = paperId,
+                    fileName = baseTitle,
+                    subject = subject,
+                    examType = examType,
+                    academicYear = academicYear,
+                    department = department,
+                    semester = semester,
+                    fileType = detectedType,
+                    fileSizeFormatted = formattedSize,
+                    storagePath = destinationFile.absolutePath,
+                    uploadDate = System.currentTimeMillis()
+                )
+
+                savedPapers.add(paperEntity)
+            }
+
+            // Room inserts the complete list in one transaction. No rows appear on partial copy failure.
+            currentCoroutineContext().ensureActive()
+            withContext(NonCancellable) {
+                appDao.insertQuestionPapers(savedPapers)
+                committed = true
+            }
+            savedPapers
+        } finally {
+            if (!committed) allocatedFiles.forEach { it.delete() }
         }
-
-        return savedPapers
     }
 
     suspend fun generateAiResponse(

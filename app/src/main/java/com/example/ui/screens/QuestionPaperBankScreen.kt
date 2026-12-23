@@ -234,6 +234,7 @@ fun QuestionPaperBankScreen(
 
                 Button(
                     onClick = { showUploadDialog = true },
+                    enabled = !isProcessingUpload,
                     colors = ButtonDefaults.buttonColors(containerColor = ElectricBlue),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.testTag("upload_paper_button")
@@ -1521,7 +1522,7 @@ fun UploadPaperModal(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = ElectricBlue)
             ) {
-                Text("Upload & AI Analyze", color = Color.Black, fontWeight = FontWeight.Bold)
+                Text("Save papers offline", color = Color.Black, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

@@ -4,7 +4,7 @@ on:
   push:
     branches: [ "main", "master" ]
   pull_request:
-    branches: [ "main", "master", "fix/bounded-office-text-import" ]
+    branches: [ "main", "master", "fix/bounded-office-text-import", "qa/studymate-note-save" ]
   workflow_dispatch:
 
 permissions:

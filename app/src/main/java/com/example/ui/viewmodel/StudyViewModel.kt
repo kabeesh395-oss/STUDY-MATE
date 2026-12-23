@@ -843,9 +843,10 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
+        if (!_isProcessingPaperUpload.compareAndSet(false, true)) return
         viewModelScope.launch {
-            _isProcessingPaperUpload.value = true
             _paperUploadProgressText.value = "Starting document upload..."
+            var didSave = false
 
             try {
                 val savedPapers = repository.processAndSaveUploadedDocuments(
@@ -863,10 +864,8 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 )
 
+                didSave = true
                 addXpAndCoins(50 * savedPapers.size, 15 * savedPapers.size)
-
-                _isProcessingPaperUpload.value = false
-                _paperUploadProgressText.value = ""
 
                 try {
                     val first = savedPapers.firstOrNull()
@@ -878,13 +877,15 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     e.printStackTrace()
                 }
 
-                onSuccess()
-            } catch (e: Exception) {
-                e.printStackTrace()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (!didSave) onError("Couldn’t save all selected documents. Nothing from this batch was saved. Check the files and try again.")
+            } finally {
                 _isProcessingPaperUpload.value = false
                 _paperUploadProgressText.value = ""
-                onError(e.localizedMessage ?: "Failed to upload document. Please check file and try again.")
             }
+            if (didSave) onSuccess()
         }
     }
 }
