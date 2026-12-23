@@ -64,7 +64,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -96,7 +95,6 @@ import com.example.data.local.entities.SubjectEntity
 import com.example.ui.components.AnimatedBarChart
 import com.example.ui.components.AnimatedStreakFlame
 import com.example.ui.components.BenDailyWelcomeDialog
-import com.example.ui.components.FloatingBenWidget
 import com.example.ui.components.GlassCard
 import com.example.ui.components.ProgressRing
 import com.example.ui.theme.BgDark
@@ -146,8 +144,8 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 20.dp),
-            contentPadding = PaddingValues(bottom = 170.dp, top = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            contentPadding = PaddingValues(bottom = 24.dp, top = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Bold Header Section
             item {
@@ -304,11 +302,11 @@ fun HomeScreen(
                                 colors.primaryContainer,
                                 lerp(colors.primaryContainer, colors.primary, 0.12f)
                             )))
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Box(
-                            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+                            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(14.dp))
                                 .background(colors.onPrimaryContainer.copy(alpha = 0.12f)),
                             contentAlignment = Alignment.Center
                         ) {
@@ -327,7 +325,7 @@ fun HomeScreen(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                 .testTag("home_import_notes_cta")
                         ) {
-                            Text("Import study material")
+                            Text("Import study material", color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -394,6 +392,35 @@ fun HomeScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            item {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth().testTag("home_ben_companion"),
+                    cornerRadius = 20.dp,
+                    backgroundColor = colors.surface,
+                    borderColor = colors.outline,
+                    onClick = { showDailyWelcomeDialog = true }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
+                                .background(colors.primary.copy(alpha = 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = colors.onSurface)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("Ben companion", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                            Text("Open your daily learning session", style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant)
                         }
                     }
                 }
@@ -482,6 +509,14 @@ fun HomeScreen(
                             color = colors.onSurface, fontWeight = FontWeight.Bold)
                         Text("${subjectsList.size} subjects • ${subjectsList.count { it.isFavorite }} favorites",
                             style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                        TextButton(
+                            onClick = { showCreateDialog = true },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("create_subject_fab")
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Create subject", color = colors.onSurface)
+                        }
                     }
                 }
             }
@@ -577,29 +612,6 @@ fun HomeScreen(
                 }
             }
         }
-
-        // Stable create-subject action
-        FloatingActionButton(
-            onClick = { showCreateDialog = true },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(bottom = 90.dp, end = 20.dp)
-                .testTag("create_subject_fab"),
-            containerColor = ElectricBlue,
-            contentColor = Color.Black,
-            shape = RoundedCornerShape(20.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = "Create Subject"
-            )
-        }
-
-        // Ben AI Companion Floating Floating Action Widget
-        FloatingBenWidget(
-            onOpenBenTutor = { showDailyWelcomeDialog = true },
-            modifier = Modifier.align(Alignment.BottomEnd)
-        )
 
         // Ben Daily Welcome Dialog
         if (showDailyWelcomeDialog) {
