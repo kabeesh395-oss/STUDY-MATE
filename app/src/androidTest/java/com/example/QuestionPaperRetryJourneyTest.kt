@@ -24,6 +24,8 @@ class QuestionPaperRetryJourneyTest {
         val missing = File(folder, "unreadable.txt")
         val repo = StudyRepository(AppDatabase.getInstance(context).appDao())
         val subject = folder.name
+        val paperFiles = File(context.filesDir, "uploaded_papers")
+        val initialFiles = paperFiles.listFiles()?.map { it.name }?.toSet().orEmpty()
         try {
             repeat(2) {
                 assertThrows(IOException::class.java) {
@@ -43,6 +45,24 @@ class QuestionPaperRetryJourneyTest {
             }
             val rows = runBlocking { repo.allQuestionPapers.first().count { it.subject == subject } }
             assertEquals("an unsuccessful batch leaves neither partial nor duplicate records", 0, rows)
+            assertEquals("failed imports clean incomplete local copies", initialFiles,
+                paperFiles.listFiles()?.map { it.name }?.toSet().orEmpty())
+
+            val saved = runBlocking {
+                repo.processAndSaveUploadedDocuments(
+                    context = context,
+                    uris = listOf(Uri.fromFile(source), Uri.fromFile(source)),
+                    subject = subject,
+                    examType = "QA",
+                    academicYear = "2026–2027",
+                    department = "QA",
+                    semester = "QA",
+                    onProgress = {}
+                )
+            }
+            assertEquals("selecting the same source twice in one batch saves one paper", 1, saved.size)
+            assertEquals(1, runBlocking { repo.allQuestionPapers.first().count { it.subject == subject } })
+            assertEquals(source.readText(), File(saved.single().storagePath).readText())
         } finally {
             folder.deleteRecursively()
         }
