@@ -22,15 +22,24 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
+  // An unsigned bundle is suitable for local/CI verification, not distribution.
+  // Never silently sign a release with the debug key or built-in passwords.
+  val releaseSigningVariables = listOf("KEYSTORE_PATH", "STORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD")
+  val releaseSigning = releaseSigningVariables.associateWith { System.getenv(it)?.takeIf(String::isNotBlank) }
+  val hasReleaseSigning = releaseSigning.values.any { it != null }
+  check(!hasReleaseSigning || releaseSigning.values.all { it != null }) {
+    "Release signing requires KEYSTORE_PATH, STORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD together."
+  }
+
   signingConfigs {
-    create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      val keystoreFile = file(keystorePath)
-      if (keystoreFile.exists()) {
+    if (hasReleaseSigning) {
+      create("release") {
+        val keystoreFile = file(requireNotNull(releaseSigning["KEYSTORE_PATH"]))
+        check(keystoreFile.isFile) { "Release signing keystore must be an existing file." }
         storeFile = keystoreFile
-        storePassword = System.getenv("STORE_PASSWORD") ?: "android"
-        keyAlias = System.getenv("KEY_ALIAS") ?: "upload"
-        keyPassword = System.getenv("KEY_PASSWORD") ?: "android"
+        storePassword = requireNotNull(releaseSigning["STORE_PASSWORD"])
+        keyAlias = requireNotNull(releaseSigning["KEY_ALIAS"])
+        keyPassword = requireNotNull(releaseSigning["KEY_PASSWORD"])
       }
     }
   }
@@ -40,12 +49,7 @@ android {
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      if (file(keystorePath).exists()) {
-        signingConfig = signingConfigs.getByName("release")
-      } else {
-        signingConfig = signingConfigs.getByName("debug")
-      }
+      signingConfig = if (hasReleaseSigning) signingConfigs.getByName("release") else null
     }
     debug {
       signingConfig = signingConfigs.getByName("debug")

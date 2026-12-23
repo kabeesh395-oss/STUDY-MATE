@@ -29,6 +29,10 @@ The debug APK is generated at:
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
+## Release signing
+
+`./gradlew bundleRelease` builds an **unsigned** Android App Bundle by default. It is for build verification, not distribution. Release signing requires all four environment variables from your secure environment: `KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD`. Incomplete settings or a missing keystore fail the build rather than falling back to a debug certificate. Never store the keystore, passwords, or signing credentials in this repository.
+
 ## Local configuration
 
 1. Copy `.env.example` to `.env`.
@@ -50,7 +54,9 @@ The Android Gradle configuration allows builds to proceed when Firebase's Google
 The Android CI workflow runs:
 
 - `./gradlew testDebugUnitTest --no-daemon --stacktrace`
-- `./gradlew assembleDebug --stacktrace`
+- `./gradlew assembleDebug assembleDebugAndroidTest --stacktrace`
+- Unsigned release bundle verification and rejection of incomplete signing settings.
+- Real emulator regression journeys and screenshots.
 
 See the [Android CI workflow](.github/workflows/android.yml) for the authoritative build steps. CI results do not replace testing the installed APK on a physical device.
 
