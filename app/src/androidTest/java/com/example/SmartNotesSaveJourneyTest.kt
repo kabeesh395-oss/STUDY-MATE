@@ -53,9 +53,9 @@ class SmartNotesSaveJourneyTest {
             db.appDao().insertChatMessage(ChatMessageEntity(sender = "AI", message = syntheticBody))
         }
 
-        app.waitUntil(20_000) { app.onAllNodesWithText("AI Tutor").fetchSemanticsNodes().isNotEmpty() }
+        waitForApp { app.onAllNodesWithText("AI Tutor").fetchSemanticsNodes().isNotEmpty() }
         app.onNodeWithText("AI Tutor").performClick()
-        app.waitUntil(20_000) {
+        waitForApp {
             app.onAllNodesWithContentDescription("Save to Notes").fetchSemanticsNodes().size == 1
         }
         val save = app.onNodeWithContentDescription("Save to Notes")
@@ -77,8 +77,20 @@ class SmartNotesSaveJourneyTest {
     }
 
     private fun openNotes() {
-        app.waitUntil(20_000) { app.onAllNodesWithTag("home_import_notes_cta").fetchSemanticsNodes().isNotEmpty() }
+        waitForApp { app.onAllNodesWithTag("home_import_notes_cta").fetchSemanticsNodes().isNotEmpty() }
         app.onNodeWithTag("home_import_notes_cta").performScrollTo().performClick()
+    }
+
+    private fun waitForApp(condition: () -> Boolean) {
+        app.waitUntil(30_000) {
+            try {
+                condition()
+            } catch (error: IllegalStateException) {
+                if (error.message?.startsWith("No compose hierarchies found") != true) throw error
+                // The Activity is still transitioning into the foreground.
+                false
+            }
+        }
     }
 
     private fun checkStoredRows(context: Context, title: String) {

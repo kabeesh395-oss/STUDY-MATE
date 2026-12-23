@@ -143,6 +143,7 @@ jobs:
         name: studymate-emulator-screenshots
         path: |
           ${{ runner.temp }}/studymate-screenshots/*.png
-          ${{ runner.temp }}/studymate-screenshots/smart-notes-save.log
+          ${{ runner.temp }}/studymate-screenshots/smart-notes-*.log
+          ${{ runner.temp }}/studymate-screenshots/smart-notes-state.xml
         if-no-files-found: warn
         retention-days: 14
