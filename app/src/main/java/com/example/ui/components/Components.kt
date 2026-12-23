@@ -15,6 +15,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -76,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.theme.BgDark
+import com.example.ui.theme.studyDeskColors
 import com.example.ui.theme.CardBorderDark
 import com.example.ui.theme.CardDark
 import com.example.ui.theme.CyberPurple
@@ -459,7 +463,12 @@ fun BottomNavBar(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    val accent = if (colors.background == com.example.ui.theme.BgDark) ElectricBlueLight else ElectricBlueDark
+    val isDark = colors.background == BgDark
+    val isStudyDesk = currentScreen == "HOME"
+    val desk = studyDeskColors(isDark)
+    val accent = if (isStudyDesk) desk.ink else if (isDark) ElectricBlueLight else ElectricBlueDark
+    val navInactive = if (isStudyDesk) desk.secondary else colors.onSurfaceVariant
+    val activeBackground = if (isStudyDesk) desk.selected else accent.copy(alpha = 0.12f)
     val items = listOf(
         NavItem("HOME", "Home", Icons.Default.Home),
         NavItem("QUESTION_BANK", "Library", Icons.Default.Folder),
@@ -472,10 +481,10 @@ fun BottomNavBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, colors.outline, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+
             .navigationBarsPadding(),
-        color = colors.surface,
-        tonalElevation = 6.dp
+        color = if (isStudyDesk) desk.canvas else colors.surface,
+        tonalElevation = if (isStudyDesk) 0.dp else 6.dp
     ) {
         Row(
             modifier = Modifier
@@ -488,13 +497,13 @@ fun BottomNavBar(
                 val isSelected = currentScreen == item.route
 
                 val iconScale by animateFloatAsState(
-                    targetValue = if (isSelected) 1.15f else 1.0f,
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                    targetValue = if (isSelected) 1.06f else 1.0f,
+                    animationSpec = tween(180),
                     label = "navIconScale"
                 )
 
                 val iconColor by animateColorAsState(
-                    targetValue = if (isSelected) accent else colors.onSurfaceVariant,
+                    targetValue = if (isSelected) accent else navInactive,
                     animationSpec = tween(200),
                     label = "navIconColor"
                 )
@@ -504,8 +513,9 @@ fun BottomNavBar(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(if (isSelected) accent.copy(alpha = 0.12f) else Color.Transparent)
-                        .clickable { onNavigate(item.route) }
+                        .background(if (isSelected) activeBackground else Color.Transparent)
+                        .selectable(selected = isSelected, role = Role.Tab, onClick = { onNavigate(item.route) })
+                        .heightIn(min = 48.dp)
                         .padding(vertical = 6.dp)
                         .testTag("nav_item_${item.route.lowercase()}")
                 ) {
@@ -519,7 +529,7 @@ fun BottomNavBar(
                         ) {
                             Icon(
                                 imageVector = item.icon,
-                                contentDescription = item.label,
+                                contentDescription = null,
                                 tint = iconColor,
                                 modifier = Modifier
                                     .size(20.dp)
@@ -532,8 +542,9 @@ fun BottomNavBar(
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 10.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) ElectricBlue else SecondaryText,
-                            maxLines = 1
+                            color = iconColor,
+                            maxLines = 2,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(3.dp))
                         Box(
