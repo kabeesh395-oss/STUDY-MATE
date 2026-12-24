@@ -152,9 +152,37 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // Keep navigation origins separate from stored data and account state.
+    private val dockRoots = setOf("HOME", "QUESTION_BANK", "CAREER_HUB", "AI_CHAT", "EXAM_MODE", "PROFILE")
+    private val secondaryOrigins = mutableMapOf<String, String>()
+
     fun navigateTo(screen: String) {
-        if (screen == "UPLOAD" && _currentScreen.value != "UPLOAD") _uploadSaveError.value = null
+        val previous = _currentScreen.value
+        if (previous == screen) return
+        if (screen == "UPLOAD") _uploadSaveError.value = null
+        if (screen !in dockRoots) {
+            when {
+                previous in dockRoots || (previous in setOf("QUIZ", "FLASHCARDS") && screen !in setOf("QUIZ", "FLASHCARDS")) -> secondaryOrigins[screen] = previous
+                screen == "SUBJECT_DETAIL" && previous == "SEARCH" -> secondaryOrigins[screen] = previous
+                screen == "UPLOAD" && previous == "SUBJECT_DETAIL" -> secondaryOrigins[screen] = previous
+                screen == "SIGNUP" && previous == "LOGIN" -> secondaryOrigins[screen] = previous
+                else -> secondaryOrigins.remove(screen)
+            }
+        }
         _currentScreen.value = screen
+    }
+
+    /** Native Android back and visible search back share the same safe destination. */
+    fun navigateBack() {
+        val current = _currentScreen.value
+        if (current == "HOME" || current == "SPLASH") return
+        val fallback = when (current) {
+            "LOGIN", "SIGNUP", "SETTINGS" -> "PROFILE"
+            "QUIZ", "FLASHCARDS" -> "EXAM_MODE"
+            else -> "HOME"
+        }
+        val target = if (current in dockRoots) "HOME" else secondaryOrigins.remove(current) ?: fallback
+        _currentScreen.value = target
     }
 
     fun returnFromUpload() {

@@ -133,7 +133,9 @@ import com.example.ui.viewmodel.StudyViewModel
 @Composable
 fun HomeScreen(
     viewModel: StudyViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compactNavigation: Boolean = false,
+    onOpenDrawer: () -> Unit = { viewModel.navigateTo("SETTINGS") }
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
     var showDailyWelcomeDialog by remember { mutableStateOf(false) }
@@ -150,46 +152,55 @@ fun HomeScreen(
         label = "semesterProgress"
     )
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxSize()
             .background(desk.canvas)
     ) {
+        val titleSize by animateFloatAsState(
+            targetValue = if (compactNavigation) 18f else 22f,
+            animationSpec = tween(180),
+            label = "studyTitleSize"
+        )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onOpenDrawer, modifier = Modifier.testTag("home_menu_btn")) {
+                Icon(Icons.Default.Menu, contentDescription = "Menu", tint = desk.ink)
+            }
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(Icons.Default.AutoAwesome, contentDescription = "StudyMate AI",
+                    tint = desk.accent, modifier = Modifier.size(23.dp))
+                Text("StudyMate", fontSize = titleSize.sp,
+                    color = desk.ink, fontWeight = FontWeight.Black, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag(if (compactNavigation) "home_title_compact" else "home_title_expanded"))
+            }
+            IconButton(onClick = { viewModel.navigateTo("SEARCH") }, modifier = Modifier.testTag("home_search_btn")) {
+                Icon(Icons.Default.Search, contentDescription = "Search", tint = desk.ink)
+            }
+            IconButton(onClick = { viewModel.navigateTo("PROFILE") }) {
+                Box(
+                    modifier = Modifier.size(38.dp).background(desk.selected, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Person, contentDescription = "Open profile", tint = desk.ink)
+                }
+            }
+        }
         LazyColumn(
             modifier = Modifier
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxWidth()
+                .testTag("home_scroll_content")
                 .padding(horizontal = 20.dp),
-            contentPadding = PaddingValues(bottom = 24.dp, top = 12.dp),
+            contentPadding = PaddingValues(bottom = 24.dp, top = 4.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { viewModel.navigateTo("SETTINGS") }) {
-                            Icon(Icons.Default.Menu, contentDescription = "Menu", tint = desk.ink)
-                        }
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = "StudyMate AI",
-                                tint = desk.accent, modifier = Modifier.size(23.dp))
-                            Text("StudyMate", style = MaterialTheme.typography.titleLarge,
-                                color = desk.ink, fontWeight = FontWeight.Black)
-                        }
-                        IconButton(onClick = { viewModel.navigateTo("SEARCH") }, modifier = Modifier.testTag("home_search_btn")) {
-                            Icon(Icons.Default.Search, contentDescription = "Search", tint = desk.ink)
-                        }
-                        IconButton(onClick = { viewModel.navigateTo("PROFILE") }) {
-                            Box(
-                                modifier = Modifier.size(38.dp).background(desk.selected, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Default.Person, contentDescription = "Open profile", tint = desk.ink)
-                            }
-                        }
-                    }
                     Text("Ready to learn?", style = MaterialTheme.typography.displayLarge,
                         color = desk.ink, fontWeight = FontWeight.Black)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

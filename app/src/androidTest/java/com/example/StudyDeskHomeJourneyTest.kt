@@ -1,10 +1,20 @@
 package com.example
 
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.performTextInput
+import androidx.test.espresso.Espresso.pressBack
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.ui.viewmodel.StudyViewModel
@@ -12,6 +22,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+@OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class StudyDeskHomeJourneyTest {
     @get:Rule val app = createAndroidComposeRule<MainActivity>()
@@ -34,5 +45,49 @@ class StudyDeskHomeJourneyTest {
         app.activityRule.scenario.onActivity { model.navigateTo("HOME") }
         app.onNodeWithTag("nav_item_exam_mode").assertIsDisplayed().performClick()
         app.waitUntil(5_000) { model.currentScreen.value == "EXAM_MODE" }
+    }
+
+    @Test fun scrollDrawerSearchAndBackUseRealActivityRoutes() {
+        lateinit var model: StudyViewModel
+        app.activityRule.scenario.onActivity {
+            model = ViewModelProvider(it)[StudyViewModel::class.java]
+            model.navigateTo("HOME")
+        }
+        app.onNodeWithTag("study_navigation_expanded").assertIsDisplayed()
+        app.onNodeWithTag("home_title_expanded").assertIsDisplayed()
+        app.onNodeWithTag("home_scroll_content").performTouchInput { swipeUp() }
+        app.onNodeWithTag("study_navigation_compact").assertIsDisplayed()
+        app.onNodeWithTag("home_title_compact").assertIsDisplayed()
+        saveNavigationScreen("compact")
+        app.onNodeWithTag("home_scroll_content").performTouchInput { swipeDown() }
+        app.onNodeWithTag("study_navigation_expanded").assertIsDisplayed()
+
+        app.onNodeWithTag("home_menu_btn").performClick()
+        app.onNodeWithTag("nav_drawer_revision").assertIsDisplayed()
+        saveNavigationScreen("drawer")
+        app.onNodeWithTag("nav_drawer_revision").performClick()
+        app.waitUntil(5_000) { model.currentScreen.value == "REVISION" }
+        pressBack()
+        app.waitUntil(5_000) { model.currentScreen.value == "HOME" }
+
+        app.onNodeWithTag("nav_item_question_bank").performClick()
+        app.waitUntil(5_000) { model.currentScreen.value == "QUESTION_BANK" }
+        app.onNodeWithTag("nav_bottom_search").performClick()
+        app.waitUntil(5_000) { model.currentScreen.value == "SEARCH" }
+        app.onNodeWithTag("global_search_input").assertIsDisplayed()
+        saveNavigationScreen("search")
+        app.onNodeWithTag("global_search_input").performTextInput("synthetic query")
+        app.waitUntil(5_000) { model.searchQuery.value.contains("synthetic query") }
+        // The IME may consume the first back event. Android's next back must restore Library.
+        pressBack()
+        if (model.currentScreen.value == "SEARCH") pressBack()
+        app.waitUntil(5_000) { model.currentScreen.value == "QUESTION_BANK" }
+    }
+
+    private fun saveNavigationScreen(name: String) {
+        val frame = app.onRoot().captureToImage().asAndroidBitmap()
+        app.activity.openFileOutput("studymate-nav-$name.png", android.content.Context.MODE_PRIVATE).use {
+            check(frame.compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
     }
 }

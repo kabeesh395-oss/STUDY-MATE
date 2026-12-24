@@ -16,6 +16,10 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.ui.components.BottomNavBar
@@ -47,5 +51,36 @@ class StudyDeskBottomNavTest {
                 compose.onNodeWithTag("nav_item_${other.lowercase()}").assertIsNotSelected()
             }
         }
+    }
+
+    @Test fun swipeAndContextualShortcutsNavigateWithoutLosingTabTargets() {
+        val route = mutableStateOf("HOME")
+        val compact = mutableStateOf(false)
+        compose.setContent {
+            Box(Modifier.width(320.dp)) {
+                BottomNavBar(
+                    currentScreen = route.value,
+                    onNavigate = { route.value = it },
+                    compact = compact.value
+                )
+            }
+        }
+        compose.onNodeWithTag("study_navigation_expanded").assertIsDisplayed()
+        compose.onNodeWithTag("nav_dock_tabs").performTouchInput { swipeLeft() }
+        compose.onNodeWithTag("nav_item_question_bank").assertIsSelected()
+
+        compose.onNodeWithTag("nav_item_question_bank").performTouchInput { longClick() }
+        compose.onNodeWithTag("nav_shortcut_search").assertIsDisplayed().performClick()
+        compose.runOnIdle { org.junit.Assert.assertEquals("SEARCH", route.value) }
+
+        compose.onNodeWithTag("nav_more_shortcuts").performClick()
+        compose.onNodeWithTag("nav_more_flashcards").assertIsDisplayed().performClick()
+        compose.runOnIdle { org.junit.Assert.assertEquals("FLASHCARDS", route.value) }
+
+        compose.runOnIdle { compact.value = true }
+        compose.onNodeWithTag("study_navigation_compact").assertIsDisplayed()
+        compose.onNodeWithTag("nav_item_home").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        compose.onNodeWithTag("nav_bottom_search").performClick()
+        compose.runOnIdle { org.junit.Assert.assertEquals("SEARCH", route.value) }
     }
 }
