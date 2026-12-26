@@ -14,7 +14,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 
-class FirebaseAuthRepository {
+/** Study writes are scoped to the UID that opened their workspace, never the latest UID. */
+class FirebaseAuthRepository(private val workspaceOwnerUid: String? = null) {
 
     private fun getAuthInstance(): FirebaseAuth? {
         return try {
@@ -55,7 +56,7 @@ class FirebaseAuthRepository {
 
     // No shared anonymous document. Only an explicitly signed-in Firebase owner
     // may construct a cloud document reference; the server's rules remain authoritative.
-    private fun cloudUserDocument(expectedUid: String? = currentUser?.uid): DocumentReference {
+    private fun cloudUserDocument(expectedUid: String? = workspaceOwnerUid): DocumentReference {
         val uid = requireNotNull(expectedUid) { "Cloud sync requires the current signed-in account." }
         check(uid.isNotBlank() && currentUser?.uid == uid) { "Cloud sync requires the current signed-in account." }
         val firestoreInstance = firestore ?: throw IllegalStateException("Firestore is unavailable.")
@@ -226,9 +227,9 @@ class FirebaseAuthRepository {
                     name = snapshot.getString("name") ?: "",
                     email = snapshot.getString("email") ?: "",
                     photoUrl = snapshot.getString("photoUrl"),
-                    college = snapshot.getString("college") ?: "College of Engineering",
-                    department = snapshot.getString("department") ?: "Computer Science & Engineering",
-                    semester = snapshot.getString("semester") ?: "Semester 6",
+                    college = snapshot.getString("college") ?: "Not set",
+                    department = snapshot.getString("department") ?: "Not set",
+                    semester = snapshot.getString("semester") ?: "Not set",
                     createdAt = snapshot.getLong("createdAt") ?: System.currentTimeMillis(),
                     isGoogleUser = snapshot.getBoolean("isGoogleUser") ?: false,
 

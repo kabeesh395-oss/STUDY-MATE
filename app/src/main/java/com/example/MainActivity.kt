@@ -26,6 +26,13 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import com.example.data.local.AppDatabase
+import com.example.ui.viewmodel.StudySessionViewModel
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -77,7 +84,7 @@ import androidx.core.content.ContextCompat
 
 class MainActivity : ComponentActivity() {
 
-    private val viewModel: StudyViewModel by viewModels()
+    private val studySessions: StudySessionViewModel by viewModels()
     private val authViewModel: AuthViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -104,11 +111,25 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
+            val ownerUid by authViewModel.storageOwnerUid.collectAsState()
+            var showLegacyNotice by rememberSaveable {
+                mutableStateOf(getDatabasePath(AppDatabase.LEGACY_SHARED_DATABASE).exists())
+            }
+            key(ownerUid) {
+            val viewModel = remember(ownerUid) { studySessions.model(application, ownerUid) }
             val themeMode by viewModel.themeMode.collectAsState()
 
             val currentScreen by viewModel.currentScreen.collectAsState()
             StudyMateTheme(themeMode = themeMode, immersiveLogin = currentScreen == "LOGIN") {
                 val bg = androidx.compose.material3.MaterialTheme.colorScheme.background
+                if (showLegacyNotice) {
+                    AlertDialog(
+                        onDismissRequest = { showLegacyNotice = false },
+                        title = { Text("Your old study data is preserved") },
+                        text = { Text("This update keeps each account's study workspace separate. Older unassigned data stays untouched on this device. It is not automatically imported into a new account.") },
+                        confirmButton = { TextButton(onClick = { showLegacyNotice = false }) { Text("Continue") } },
+                    )
+                }
 
                 val drawer = rememberDrawerState(DrawerValue.Closed)
                 val scope = rememberCoroutineScope()
@@ -211,6 +232,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 }
+            }
             }
         }
     }

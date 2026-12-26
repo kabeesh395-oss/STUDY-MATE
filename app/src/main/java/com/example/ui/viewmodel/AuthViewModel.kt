@@ -25,6 +25,10 @@ class AuthViewModel internal constructor(
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(application, FirebaseAuthSessionGateway())
 
+    // One authoritative identity for the data store, independent of an asynchronous profile load.
+    private val _storageOwnerUid = MutableStateFlow(authRepository.currentUserId)
+    val storageOwnerUid: StateFlow<String?> = _storageOwnerUid.asStateFlow()
+
     private val _currentUser = MutableStateFlow<AuthUserModel?>(null)
     val currentUser: StateFlow<AuthUserModel?> = _currentUser.asStateFlow()
 
@@ -60,6 +64,7 @@ class AuthViewModel internal constructor(
     private fun applyVerifiedIdentity(identity: AuthUserModel): Boolean {
         // A stale auth event or result cannot switch the UI to another owner's session.
         if (identity.uid.isBlank() || authRepository.currentUserId != identity.uid) return false
+        _storageOwnerUid.value = identity.uid
         if (_isAuthenticated.value && _currentUser.value?.uid == identity.uid) return true
         profileLoad?.cancel()
         _isGuestSession.value = false
@@ -86,6 +91,7 @@ class AuthViewModel internal constructor(
 
     private fun clearCloudIdentityIfSignedOutOrChanged() {
         val actualOwner = authRepository.currentUserId
+        _storageOwnerUid.value = actualOwner
         if (actualOwner != null && _isAuthenticated.value && _currentUser.value?.uid == actualOwner) return
         profileLoad?.cancel()
         _isAuthenticated.value = false
@@ -257,6 +263,7 @@ class AuthViewModel internal constructor(
         _errorMessage.value = null
         _isAuthenticated.value = false
         _isGuestSession.value = true
+        _storageOwnerUid.value = null
         _currentUser.value = AuthUserModel(
             uid = "guest_${UUID.randomUUID()}",
             name = "Guest Student",
@@ -275,6 +282,7 @@ class AuthViewModel internal constructor(
         profileLoad?.cancel()
         _isGuestSession.value = false
         _currentUser.value = null
+        _storageOwnerUid.value = null
         _isAuthenticated.value = false
     }
 

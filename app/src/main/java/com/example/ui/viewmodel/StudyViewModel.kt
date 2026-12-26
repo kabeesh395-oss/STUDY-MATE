@@ -29,10 +29,10 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import java.util.UUID
 
-class StudyViewModel(application: Application) : AndroidViewModel(application) {
+class StudyViewModel(application: Application, private val cloudOwnerUid: String? = null) : AndroidViewModel(application) {
 
-    private val repository = StudyRepository(AppDatabase.getInstance(application).appDao())
-    private val authRepository = FirebaseAuthRepository()
+    private val repository = StudyRepository(AppDatabase.getInstance(application, cloudOwnerUid).appDao())
+    private val authRepository = FirebaseAuthRepository(cloudOwnerUid)
 
     val subjects: StateFlow<List<SubjectEntity>> = repository.allSubjects.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
@@ -250,7 +250,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     fun updateSubject(subject: SubjectEntity) {
         viewModelScope.launch {
             repository.updateSubject(subject)
-            authRepository.syncSubjectToFirestore(
+            if (cloudOwnerUid != null) authRepository.syncSubjectToFirestore(
                 subjectId = subject.id,
                 name = subject.name,
                 code = subject.code,
@@ -267,7 +267,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteSubject(subjectId: String) {
         viewModelScope.launch {
             repository.deleteSubject(subjectId)
-            authRepository.deleteSubjectFromFirestore(subjectId)
+            if (cloudOwnerUid != null) authRepository.deleteSubjectFromFirestore(subjectId)
             if (_selectedSubject.value?.id == subjectId) {
                 unitObserver?.cancel()
                 _selectedUnit.value = null
@@ -338,7 +338,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 displayOrder = nextOrder
             )
             repository.addSubject(newSub)
-            authRepository.syncSubjectToFirestore(
+            if (cloudOwnerUid != null) authRepository.syncSubjectToFirestore(
                 subjectId = newSub.id,
                 name = newSub.name,
                 code = newSub.code,
@@ -458,7 +458,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 _selectedNote.value = note
                 val profile = userProfile.value ?: UserProfileEntity()
                 addXpPoints(100)
-                if (authRepository.currentUser != null) {
+                if (cloudOwnerUid != null) {
                     viewModelScope.launch {
                         authRepository.syncProgressToFirestore(
                             xpPoints = profile.xpPoints + 100,
@@ -529,7 +529,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 _selectedNote.value = generated
                 returnFromUpload(operationId)
 
-                if (authRepository.currentUser != null) {
+                if (cloudOwnerUid != null) {
                     authRepository.syncSummaryToFirestore(
                         noteId = generated.id,
                         title = generated.title,
@@ -703,12 +703,12 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 suggestedPillsJson = JSONArray(listOf("Explain simpler", "Give an example", "Generate Quiz", "Translate to Tanglish")).toString()
             )
             repository.addChatMessage(aiMsg)
-            authRepository.syncChatMessageToFirestore(
+            if (cloudOwnerUid != null) authRepository.syncChatMessageToFirestore(
                 messageId = UUID.randomUUID().toString(),
                 sender = "USER",
                 messageText = fullUserPrompt
             )
-            authRepository.syncChatMessageToFirestore(
+            if (cloudOwnerUid != null) authRepository.syncChatMessageToFirestore(
                 messageId = UUID.randomUUID().toString(),
                 sender = "AI",
                 messageText = aiResponseText

@@ -161,6 +161,25 @@ class AuthViewModelFailClosedTest {
         assertEquals(0, gateway.profileWrites)
     }
 
+    @Test fun workspaceOwnerFollowsVerifiedProviderAndNeverRetainsTheSignedOutAccount() = runTest(dispatcher) {
+        assertNull(model.storageOwnerUid.value)
+        gateway.session.value = AuthUserModel(uid = "synthetic-a")
+        runCurrent()
+        assertEquals("synthetic-a", model.storageOwnerUid.value)
+        gateway.session.value = AuthUserModel(uid = "synthetic-b")
+        runCurrent()
+        assertEquals("synthetic-b", model.storageOwnerUid.value)
+        gateway.signOutFails = true
+        model.signOut()
+        runCurrent()
+        assertEquals("synthetic-b", model.storageOwnerUid.value)
+        gateway.signOutFails = false
+        model.loginAsGuest()
+        runCurrent()
+        assertNull(model.storageOwnerUid.value)
+        assertTrue(model.isGuestSession.value)
+    }
+
     private class FakeGateway : AuthSessionGateway {
         val session = MutableStateFlow<AuthUserModel?>(null)
         override val authState = session
