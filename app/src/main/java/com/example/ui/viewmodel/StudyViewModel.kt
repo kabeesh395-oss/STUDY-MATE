@@ -2,6 +2,8 @@ package com.example.ui.viewmodel
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppDatabase
@@ -102,6 +104,14 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     private val _unitsForSelectedSubject = MutableStateFlow<List<UnitEntity>>(emptyList())
     val unitsForSelectedSubject: StateFlow<List<UnitEntity>> = _unitsForSelectedSubject.asStateFlow()
 
+    internal var uploadDraft by androidx.compose.runtime.mutableStateOf(UploadDraft())
+        private set
+
+    private fun discardUploadDraft() {
+        uploadDraft.importJob?.cancel()
+        uploadDraft = UploadDraft()
+    }
+
     // Upload & AI Processing state
     private val _isProcessingUpload = MutableStateFlow(false)
     val isProcessingUpload: StateFlow<Boolean> = _isProcessingUpload.asStateFlow()
@@ -159,6 +169,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     fun navigateTo(screen: String) {
         val previous = _currentScreen.value
         if (previous == screen) return
+        if (previous == "UPLOAD") discardUploadDraft()
         if (screen == "UPLOAD") _uploadSaveError.value = null
         if (screen !in dockRoots) {
             when {
@@ -182,11 +193,13 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             else -> "HOME"
         }
         val target = if (current in dockRoots) "HOME" else secondaryOrigins.remove(current) ?: fallback
+        if (current == "UPLOAD") discardUploadDraft()
         _currentScreen.value = target
     }
 
-    fun returnFromUpload() {
-        if (_currentScreen.value == "UPLOAD") {
+    fun returnFromUpload(operationId: String? = null) {
+        if (_currentScreen.value == "UPLOAD" && (operationId == null || uploadDraft.operationId == operationId)) {
+            discardUploadDraft()
             _currentScreen.value = if (_selectedSubject.value == null) "HOME" else "SUBJECT_DETAIL"
         }
     }
@@ -296,6 +309,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
 
     // Reset All User Data
     fun resetAllUserData() {
+        discardUploadDraft()
         viewModelScope.launch {
             repository.clearAllUserData()
             repository.seedInitialDataIfEmpty(getApplication())
@@ -438,7 +452,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 val created = repository.saveSmartNotesDraft(note, uploadedFile)
                 savedLocally = true
                 if (!created) {
-                    returnFromUpload()
+                    returnFromUpload(operationId)
                     return@launch
                 }
 
@@ -455,7 +469,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 if (!repository.hasFreeAiSession()) {
-                    returnFromUpload()
+                    returnFromUpload(operationId)
                     return@launch
                 }
 
@@ -514,7 +528,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 repository.updateNote(generated)
                 _selectedNote.value = generated
-                returnFromUpload()
+                returnFromUpload(operationId)
 
                 if (authRepository.currentUser != null) {
                     authRepository.syncSummaryToFirestore(
@@ -530,8 +544,9 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
+                if (uploadDraft.operationId != operationId) return@launch
                 if (savedLocally) {
-                    returnFromUpload()
+                    returnFromUpload(operationId)
                 } else {
                     _uploadSaveError.value = "Couldn’t save these notes. Your draft is still here. Try again."
                 }

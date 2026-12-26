@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.performTextInput
+import androidx.test.espresso.Espresso.closeSoftKeyboard
 import androidx.test.espresso.Espresso.pressBack
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -78,9 +79,10 @@ class StudyDeskHomeJourneyTest {
         saveNavigationScreen("search")
         app.onNodeWithTag("global_search_input").performTextInput("synthetic query")
         app.waitUntil(5_000) { model.searchQuery.value.contains("synthetic query") }
-        // The IME may consume the first back event. Android's next back must restore Library.
+        // Settle the IME separately so a delayed back event cannot skip Library.
+        closeSoftKeyboard()
+        app.waitForIdle()
         pressBack()
-        if (model.currentScreen.value == "SEARCH") pressBack()
         app.waitUntil(5_000) { model.currentScreen.value == "QUESTION_BANK" }
     }
 

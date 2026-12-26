@@ -6,7 +6,12 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.test.espresso.Espresso.closeSoftKeyboard
+import com.example.ui.viewmodel.StagedFile
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsDisplayed
@@ -87,6 +92,58 @@ class SmartNotesSaveJourneyTest {
         app.onNodeWithText(title).assertIsDisplayed()
         assertEquals(query, model.searchQuery.value)
         assertEquals("SEARCH", model.currentScreen.value)
+    }
+
+    @Test fun rotationKeepsTheEditedDraftAndSaveStartsANewOne() {
+        val title = "Draft " + UUID.randomUUID().toString().take(6)
+        val text = "Mitosis makes two cells"
+        val context = app.activity.applicationContext
+        lateinit var model: StudyViewModel
+        app.activityRule.scenario.onActivity {
+            model = ViewModelProvider(it)[StudyViewModel::class.java]
+            model.navigateTo("UPLOAD")
+        }
+        val firstId = model.uploadDraft.operationId
+        app.onNodeWithTag("upload_title_input").performScrollTo().performTextInput(title)
+        app.onNodeWithTag("upload_content_input").performScrollTo().performTextInput(text)
+        closeSoftKeyboard()
+        app.waitForIdle()
+        app.activityRule.scenario.recreate()
+        app.onNodeWithTag("upload_title_input").assertTextContains(title)
+        app.onNodeWithTag("upload_content_input").assertTextContains(text)
+        assertEquals(firstId, model.uploadDraft.operationId)
+        app.onNodeWithTag("process_upload_btn").performScrollTo().performClick()
+        app.waitUntil(30_000) { !model.isProcessingUpload.value && model.currentScreen.value != "UPLOAD" }
+        expectOneSavedPair(context, title)
+        assertEquals(1, rowCount(context, "study_notes", "id", "note_$firstId"))
+        app.activityRule.scenario.onActivity { model.navigateTo("UPLOAD") }
+        app.onNodeWithTag("upload_title_input").assertExists()
+        check(model.uploadDraft.operationId != firstId)
+        assertEquals("", model.uploadDraft.title.value)
+        assertEquals("", model.uploadDraft.content.value)
+    }
+
+    @Test fun removeOnlyTheSelectedImportAfterRotation() {
+        lateinit var model: StudyViewModel
+        app.activityRule.scenario.onActivity {
+            model = ViewModelProvider(it)[StudyViewModel::class.java]
+            model.navigateTo("UPLOAD")
+            model.uploadDraft.content.value = "Private notes"
+            model.uploadDraft.append(StagedFile("a.txt", "TXT", "1 KB", sampleText = "First file"))
+            model.uploadDraft.append(StagedFile("b.txt", "TXT", "1 KB", sampleText = "Second file"))
+        }
+        app.activityRule.scenario.recreate()
+        app.onNodeWithText("a.txt").assertExists()
+        app.activityRule.scenario.onActivity {
+            check(model.uploadDraft.detach(0))
+            assertEquals("Private notes\n\nSecond file", model.uploadDraft.content.value)
+            check(model.uploadDraft.detach(0))
+            assertEquals("Private notes", model.uploadDraft.content.value)
+            model.uploadDraft.append(StagedFile("c.txt", "TXT", "1 KB", sampleText = "Original"))
+            model.uploadDraft.content.value = "Private notes\n\nEdited"
+            check(!model.uploadDraft.detach(0))
+            assertEquals("Private notes\n\nEdited", model.uploadDraft.content.value)
+        }
     }
 
     @Test fun rapidReplaySavesOneNoteAndOneUploadAcrossRelaunch() {

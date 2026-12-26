@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.viewModelScope
+import com.example.ui.viewmodel.StagedFile
 import com.example.data.repository.StudyTextReader
 import com.example.data.repository.StudyScanReader
 import java.io.File
@@ -118,26 +119,18 @@ import com.example.ui.theme.SurfaceDark
 import com.example.ui.viewmodel.StudyViewModel
 import org.json.JSONArray
 
-data class StagedFile(
-    val name: String,
-    val type: String,
-    val sizeFormatted: String,
-    val uri: Uri? = null,
-    val sampleText: String = ""
-)
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun UploadNotesScreen(
     viewModel: StudyViewModel,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-
-    var title by remember { mutableStateOf("") }
-    var noteContent by remember { mutableStateOf("") }
-    var selectedType by remember { mutableStateOf("PDF") }
-    val saveOperationId = rememberSaveable { java.util.UUID.randomUUID().toString() }
+    val context = LocalContext.current.applicationContext
+    val draft = viewModel.uploadDraft
+    var title by draft.title
+    var noteContent by draft.content
+    var selectedType by draft.source
+    val saveOperationId = draft.operationId
 
     val isProcessing by viewModel.isProcessingUpload.collectAsState()
     val progressText by viewModel.uploadProgressText.collectAsState()
@@ -152,7 +145,16 @@ fun UploadNotesScreen(
     val defaultUnitId = selectedUnit?.id ?: "ai_u1"
 
     // Staged files list for multiple uploads
-    var stagedFiles by remember { mutableStateOf<List<StagedFile>>(emptyList()) }
+    val stagedFiles by draft.files
+    fun detachFiles(indices: IntProgression) {
+        var needsReview = false
+        for (index in indices) {
+            if (!draft.detach(index)) needsReview = true
+        }
+        if (needsReview) {
+            Toast.makeText(context, "File removed. The text was edited, so review it before saving.", Toast.LENGTH_LONG).show()
+        }
+    }
 
     // Dialog state for file rename & delete
     var fileToRename by remember { mutableStateOf<UploadedFileEntity?>(null) }
@@ -166,8 +168,7 @@ fun UploadNotesScreen(
         "Flowchart", "Mind Map", "Viva Qs", "2 & 5 Marks", "13 & 16 Marks", "MCQs", "Revision"
     )
 
-    val importScope = rememberCoroutineScope()
-    var importing by remember { mutableStateOf(false) }
+    var importing by draft.importing
 
     // Activity Result Launchers
     val docPickerLauncher = rememberLauncherForActivityResult(
@@ -182,7 +183,7 @@ fun UploadNotesScreen(
                 Toast.makeText(context, "Select up to five files at a time.", Toast.LENGTH_LONG).show()
             } else {
                 importing = true
-                importScope.launch {
+                draft.importJob = viewModel.viewModelScope.launch {
                     try {
                         val newStaged = withContext(Dispatchers.IO) {
                             newUris.mapIndexed { index, uri ->
@@ -234,14 +235,9 @@ fun UploadNotesScreen(
                             }
                         }
                         val readable = newStaged.filter { it.sampleText.isNotBlank() }
-                        stagedFiles = stagedFiles + readable
-                        if (title.isBlank()) title = readable.firstOrNull()?.name?.substringBeforeLast(".").orEmpty()
-                        val text = newStaged.map { it.sampleText }.filter { it.isNotBlank() }
-                        if (text.size < newStaged.size) {
+                        readable.forEach(draft::append)
+                        if (readable.size < newStaged.size) {
                             Toast.makeText(context, "Some files couldn’t be read. Use a smaller unlocked file or paste its text.", Toast.LENGTH_LONG).show()
-                        }
-                        if (text.isNotEmpty()) {
-                            noteContent = (listOf(noteContent).filter { it.isNotBlank() } + text).joinToString("\n\n")
                         }
                     } finally {
                         importing = false
@@ -262,7 +258,7 @@ fun UploadNotesScreen(
                 file.delete()
             } else {
                 importing = true
-                importScope.launch {
+                draft.importJob = viewModel.viewModelScope.launch {
                     try {
                         val text = StudyScanReader.read(context, Uri.fromFile(file), pdf = false)
                         if (text.isBlank()) {
@@ -443,7 +439,7 @@ fun UploadNotesScreen(
                         fontWeight = FontWeight.Bold,
                         color = PrimaryText
                     )
-                    TextButton(onClick = { stagedFiles = emptyList() }) {
+                    TextButton(enabled = !isProcessing && !importing, onClick = { detachFiles(stagedFiles.indices.reversed()) }) {
                         Text("Clear All", color = SecondaryText, fontSize = 12.sp)
                     }
                 }
@@ -492,7 +488,7 @@ fun UploadNotesScreen(
                                     )
                                 }
                             }
-                            IconButton(onClick = { stagedFiles = stagedFiles.filterIndexed { i, _ -> i != index } }) {
+                            IconButton(enabled = !isProcessing && !importing, onClick = { detachFiles(index..index) }) {
                                 Icon(Icons.Default.Close, contentDescription = "Remove", tint = SecondaryText, modifier = Modifier.size(18.dp))
                             }
                         }
@@ -514,6 +510,7 @@ fun UploadNotesScreen(
 
             OutlinedTextField(
                 value = title,
+                enabled = !isProcessing,
                 onValueChange = { title = it },
                 label = { Text("Note / Document Title (e.g., Unit 3 Deep Learning)", color = SecondaryText) },
                 modifier = Modifier
@@ -525,6 +522,7 @@ fun UploadNotesScreen(
 
             OutlinedTextField(
                 value = noteContent,
+                enabled = !isProcessing,
                 onValueChange = { noteContent = it },
                 label = { Text("Plain text or pasted study content", color = SecondaryText) },
                 modifier = Modifier
