@@ -97,13 +97,21 @@ fun SignUpScreen(
     val isLoading by authViewModel.isLoading.collectAsState()
     val errorMessage by authViewModel.errorMessage.collectAsState()
 
+    var requestingGoogle by remember { mutableStateOf(false) }
     fun launchGoogleSignIn() {
+        if (isLoading || requestingGoogle) return
+        val clientId = googleWebClientId(context)
+        if (clientId == null) {
+            Toast.makeText(context, "Google sign-in isn’t configured for this build. Use email to sign up.", Toast.LENGTH_LONG).show()
+            return
+        }
+        requestingGoogle = true
         coroutineScope.launch {
             try {
                 val credentialManager = CredentialManager.create(context)
                 val googleIdOption = GetGoogleIdOption.Builder()
                     .setFilterByAuthorizedAccounts(false)
-                    .setServerClientId("714948764625-google-auth-client.apps.googleusercontent.com")
+                    .setServerClientId(clientId)
                     .setAutoSelectEnabled(false)
                     .build()
 
@@ -119,11 +127,17 @@ fun SignUpScreen(
                     authViewModel.handleGoogleCredential(authCredential) {
                         studyViewModel.navigateTo("HOME")
                     }
+                } else {
+                    Toast.makeText(context, "No Google account was selected.", Toast.LENGTH_SHORT).show()
                 }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (e: GetCredentialException) {
-                Toast.makeText(context, "Google Sign-In ready. Enter Email/Password or configure Google OAuth.", Toast.LENGTH_LONG).show()
-            } catch (e: Exception) {
-                Toast.makeText(context, "Google Sign-In: ${e.localizedMessage ?: "Initialized"}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Google sign-in wasn’t completed. Try again or use email.", Toast.LENGTH_LONG).show()
+            } catch (_: Exception) {
+                Toast.makeText(context, "Google sign-in is unavailable. Try email.", Toast.LENGTH_SHORT).show()
+            } finally {
+                requestingGoogle = false
             }
         }
     }

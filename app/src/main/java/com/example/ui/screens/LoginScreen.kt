@@ -112,13 +112,18 @@ fun LoginScreen(
 
     fun launchGoogleSignIn() {
         if (busy) return
+        val clientId = googleWebClientId(context)
+        if (clientId == null) {
+            Toast.makeText(context, "Google sign-in isn’t configured for this build. Use email or continue as guest.", Toast.LENGTH_LONG).show()
+            return
+        }
         googleRequestInFlight = true
         coroutineScope.launch {
             try {
                 val credentialManager = CredentialManager.create(context)
                 val googleIdOption = GetGoogleIdOption.Builder()
                     .setFilterByAuthorizedAccounts(false)
-                    .setServerClientId("714948764625-google-auth-client.apps.googleusercontent.com")
+                    .setServerClientId(clientId)
                     .setAutoSelectEnabled(false)
                     .build()
                 val request = GetCredentialRequest.Builder().addCredentialOption(googleIdOption).build()
@@ -369,3 +374,10 @@ private fun loginFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedLabelColor = LoginAccent,
     unfocusedLabelColor = LoginMuted
 )
+
+/** Generated from the active build variant's Google Services configuration. */
+internal fun googleWebClientId(context: android.content.Context): String? {
+    val id = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+    if (id == 0) return null
+    return context.getString(id).trim().takeIf { it.endsWith(".apps.googleusercontent.com") }
+}
