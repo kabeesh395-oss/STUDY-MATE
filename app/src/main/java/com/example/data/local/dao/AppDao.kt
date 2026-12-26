@@ -69,6 +69,17 @@ interface AppDao {
     @Query("DELETE FROM quiz_questions WHERE subjectId = :subjectId")
     suspend fun deleteQuizQuestionsForSubject(subjectId: String)
 
+    // All related rows change together; cancellation or a SQL failure rolls back the deletion.
+    @Transaction
+    suspend fun deleteSubjectWithContent(subjectId: String) {
+        deleteUnitsForSubject(subjectId)
+        deleteNotesForSubject(subjectId)
+        deleteUploadedFilesForSubject(subjectId)
+        deleteFlashcardsForSubject(subjectId)
+        deleteQuizQuestionsForSubject(subjectId)
+        deleteSubjectById(subjectId)
+    }
+
     // Notes
     @Query("SELECT * FROM study_notes WHERE subjectId = :subjectId AND unitId = :unitId ORDER BY uploadedAt DESC")
     fun getNotesForUnit(subjectId: String, unitId: String): Flow<List<StudyNoteEntity>>
@@ -151,6 +162,9 @@ interface AppDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertOrUpdateProfile(profile: UserProfileEntity)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertProfileIfAbsent(profile: UserProfileEntity): Long
+
     // Question Papers
     @Query("SELECT * FROM question_papers ORDER BY uploadDate DESC")
     fun getAllQuestionPapers(): Flow<List<QuestionPaperEntity>>
@@ -200,4 +214,18 @@ interface AppDao {
 
     @Query("DELETE FROM user_profile")
     suspend fun clearUserProfile()
+
+    @Transaction
+    suspend fun resetStudyData() {
+        clearAllSubjects()
+        clearAllUnits()
+        clearAllNotes()
+        clearAllUploadedFiles()
+        clearAllFlashcards()
+        clearAllQuizQuestions()
+        clearAllQuestionPapers()
+        clearChatHistory()
+        clearUserProfile()
+        insertProfileIfAbsent(UserProfileEntity())
+    }
 }

@@ -155,7 +155,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             try {
-                repository.seedInitialDataIfEmpty(getApplication())
+                repository.seedInitialDataIfEmpty()
             } catch (e: Exception) {
                 // Log or ignore seeding errors gracefully
             }
@@ -312,7 +312,6 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         discardUploadDraft()
         viewModelScope.launch {
             repository.clearAllUserData()
-            repository.seedInitialDataIfEmpty(getApplication())
         }
     }
 
