@@ -94,6 +94,36 @@ jobs:
         name: app-android-tests
         path: app/build/outputs/apk/androidTest/debug/*.apk
 
+    - name: Verify unsigned release and reject incomplete signing
+      shell: bash
+      run: |
+        set -euo pipefail
+        unset KEYSTORE_PATH STORE_PASSWORD KEY_ALIAS KEY_PASSWORD
+        ./gradlew bundleRelease --stacktrace
+        python3 - <<'PYTHON'
+        from pathlib import Path
+        import zipfile
+
+        bundles = list(Path("app/build/outputs/bundle/release").glob("*.aab"))
+        assert len(bundles) == 1 and bundles[0].stat().st_size > 0, "Expected one release bundle"
+        with zipfile.ZipFile(bundles[0]) as bundle:
+            signatures = [
+                name for name in bundle.namelist()
+                if name.upper().startswith("META-INF/")
+                and (name.upper().endswith((".RSA", ".DSA", ".EC", ".SF"))
+                     or name.upper().split("/")[-1].startswith("SIG-"))
+            ]
+        assert not signatures, "Release must be unsigned without explicit signing credentials"
+        print("Unsigned release bundle verified (not published).")
+        PYTHON
+
+        log="$(mktemp)"
+        if KEYSTORE_PATH=/tmp/studymate-ci-placeholder.jks ./gradlew help >"$log" 2>&1; then
+          echo "::error::Incomplete release signing configuration was accepted"
+          exit 1
+        fi
+        grep -F "Release signing requires KEYSTORE_PATH, STORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD together." "$log"
+
   screenshots:
     name: StudyMate real emulator screenshots
     needs: build

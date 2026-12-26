@@ -29,6 +29,10 @@ The debug APK is generated at:
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
+## Release signing
+
+`./gradlew bundleRelease` builds an **unsigned** Android App Bundle by default. It is for build verification, not distribution. Release signing requires all four environment variables from your secure environment: `KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD`. Incomplete settings or a missing keystore fail the build rather than falling back to a debug certificate. Never store the keystore, passwords, or signing credentials in this repository.
+
 ## Local configuration
 
 1. Copy `.env.example` to `.env`.
@@ -50,7 +54,9 @@ The Android Gradle configuration allows builds to proceed when Firebase's Google
 The Android CI workflow runs:
 
 - `./gradlew testDebugUnitTest --no-daemon --stacktrace`
-- `./gradlew assembleDebug --stacktrace`
+- `./gradlew assembleDebug assembleDebugAndroidTest --stacktrace`
+- Unsigned release bundle verification and rejection of incomplete signing settings.
+- Real emulator regression journeys and screenshots.
 
 See the [Android CI workflow](.github/workflows/android.yml) for the authoritative build steps. CI results do not replace testing the installed APK on a physical device.
 
@@ -58,4 +64,4 @@ See the [Android CI workflow](.github/workflows/android.yml) for the authoritati
 
 The Upload Notes screen reads UTF-8 TXT, DOCX body text and PPTX slide text locally on an IO dispatcher. It orders slide parts by number, which may differ from custom presentation order. Notes and metadata are excluded. Up to five files can be staged. Each file is limited to 20,000 characters, 1,500 ZIP entries, 16 MiB expanded data and 2 MiB per selected XML part. Unsupported, unreadable or oversized inputs require pasted text. Review the editable text before generating notes. Saved text uses its actual UTF-8 byte count. AI generation may send that text to the configured service.
 
-PDF, legacy binary Office formats and image/scan OCR are still unsupported. This does not add Question Paper Bank analysis. Run `./gradlew testDebugUnitTest --tests '*StudyTextReaderTest'` for parser regressions.
+For Smart Notes, choose an unlocked PDF (1–12 pages), photo or camera capture. Android 15+ reads embedded PDF text first. Other pages and images use the bundled Latin-script recognizer on the device. Use clear, upright images. Review omissions, formulas and any non-Latin text before saving. Each PDF or image is limited to 16 MiB and 20,000 characters. Camera input is appended directly to the editor. Text, not the original PDF or image, is saved. Legacy binary Office formats still require pasted text. This does not add Question Paper Bank analysis. Run `./gradlew testDebugUnitTest --tests '*StudyTextReaderTest'` for parser regressions.

@@ -3,6 +3,18 @@ package com.example
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.test.espresso.Espresso.closeSoftKeyboard
+import com.example.ui.viewmodel.StagedFile
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.lifecycle.ViewModelProvider
 import androidx.room.withTransaction
 import com.example.data.local.entities.ChatMessageEntity
@@ -20,6 +32,119 @@ import java.util.UUID
 @RunWith(AndroidJUnit4::class)
 class SmartNotesSaveJourneyTest {
     @get:Rule val app = createAndroidComposeRule<MainActivity>()
+
+    @Test fun readActualPdfAndPhotoOnDevice() = runBlocking<Unit> {
+        val context = app.activity.applicationContext
+        val pdf = java.io.File.createTempFile("qa-", ".pdf", context.cacheDir)
+        val image = java.io.File.createTempFile("qa-", ".png", context.cacheDir)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 68f
+            color = android.graphics.Color.BLACK
+        }
+        try {
+            val document = android.graphics.pdf.PdfDocument()
+            try {
+                val page = document.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(1050, 500, 1).create())
+                page.canvas.drawText("Photosynthesis", 50f, 160f, paint)
+                document.finishPage(page)
+                pdf.outputStream().use { document.writeTo(it) }
+            } finally { document.close() }
+            val bitmap = android.graphics.Bitmap.createBitmap(1080, 450, android.graphics.Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(android.graphics.Color.WHITE)
+            android.graphics.Canvas(bitmap).drawText("Database Systems", 50f, 180f, paint)
+            image.outputStream().use { check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+            bitmap.recycle()
+            val reader = com.example.data.repository.StudyScanReader
+            val digital = reader.read(context, android.net.Uri.fromFile(pdf), pdf = true)
+            val scan = reader.read(context, android.net.Uri.fromFile(image), pdf = false)
+            check(digital.contains("Photosynthesis", ignoreCase = true))
+            check(scan.contains("Database", ignoreCase = true))
+            pdf.writeText("not a PDF")
+            check(runCatching { reader.read(context, android.net.Uri.fromFile(pdf), pdf = true) }.isFailure)
+        } finally {
+            pdf.delete()
+            image.delete()
+        }
+    }
+
+    @Test fun searchFindsBodyTextAndOpensTheSavedNoteWithoutASubject() {
+        val token = "mitosis" + UUID.randomUUID().toString().take(8)
+        val title = "Reading " + UUID.randomUUID().toString().take(6)
+        val body = "Cell division and cell growth. ".repeat(16) + token
+        lateinit var model: StudyViewModel
+        app.activityRule.scenario.onActivity {
+            model = ViewModelProvider(it)[StudyViewModel::class.java]
+            model.navigateTo("HOME")
+            model.processUpload(title, body, "no-parent", "no-unit", UUID.randomUUID().toString())
+        }
+        app.waitUntil(30_000) { !model.isProcessingUpload.value }
+        val query = "  ${token.uppercase()}  "
+        app.activityRule.scenario.onActivity {
+            model.setSearchQuery(query)
+            model.navigateTo("SEARCH")
+        }
+        app.waitUntil(10_000) { app.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
+        app.onNodeWithText(title).performClick()
+        app.onNodeWithTag("note_reader").assertIsDisplayed()
+        app.onNodeWithTag("note_reader").performScrollToNode(hasText(body))
+        app.onNodeWithText(body).assertIsDisplayed()
+        app.onNodeWithText("Close").performClick()
+        app.onNodeWithText(title).assertIsDisplayed()
+        assertEquals(query, model.searchQuery.value)
+        assertEquals("SEARCH", model.currentScreen.value)
+    }
+
+    @Test fun rotationKeepsTheEditedDraftAndSaveStartsANewOne() {
+        val title = "Draft " + UUID.randomUUID().toString().take(6)
+        val text = "Mitosis makes two cells"
+        val context = app.activity.applicationContext
+        lateinit var model: StudyViewModel
+        app.activityRule.scenario.onActivity {
+            model = ViewModelProvider(it)[StudyViewModel::class.java]
+            model.navigateTo("UPLOAD")
+        }
+        val firstId = model.uploadDraft.operationId
+        app.onNodeWithTag("upload_title_input").performScrollTo().performTextInput(title)
+        app.onNodeWithTag("upload_content_input").performScrollTo().performTextInput(text)
+        closeSoftKeyboard()
+        app.waitForIdle()
+        app.activityRule.scenario.recreate()
+        app.onNodeWithTag("upload_title_input").assertTextContains(title)
+        app.onNodeWithTag("upload_content_input").assertTextContains(text)
+        assertEquals(firstId, model.uploadDraft.operationId)
+        app.onNodeWithTag("process_upload_btn").performScrollTo().performClick()
+        app.waitUntil(30_000) { !model.isProcessingUpload.value && model.currentScreen.value != "UPLOAD" }
+        expectOneSavedPair(context, title)
+        assertEquals(1, rowCount(context, "study_notes", "id", "note_$firstId"))
+        app.activityRule.scenario.onActivity { model.navigateTo("UPLOAD") }
+        app.onNodeWithTag("upload_title_input").assertExists()
+        check(model.uploadDraft.operationId != firstId)
+        assertEquals("", model.uploadDraft.title.value)
+        assertEquals("", model.uploadDraft.content.value)
+    }
+
+    @Test fun removeOnlyTheSelectedImportAfterRotation() {
+        lateinit var model: StudyViewModel
+        app.activityRule.scenario.onActivity {
+            model = ViewModelProvider(it)[StudyViewModel::class.java]
+            model.navigateTo("UPLOAD")
+            model.uploadDraft.content.value = "Private notes"
+            model.uploadDraft.append(StagedFile("a.txt", "TXT", "1 KB", sampleText = "First file"))
+            model.uploadDraft.append(StagedFile("b.txt", "TXT", "1 KB", sampleText = "Second file"))
+        }
+        app.activityRule.scenario.recreate()
+        app.onNodeWithText("a.txt").assertExists()
+        app.activityRule.scenario.onActivity {
+            check(model.uploadDraft.detach(0))
+            assertEquals("Private notes\n\nSecond file", model.uploadDraft.content.value)
+            check(model.uploadDraft.detach(0))
+            assertEquals("Private notes", model.uploadDraft.content.value)
+            model.uploadDraft.append(StagedFile("c.txt", "TXT", "1 KB", sampleText = "Original"))
+            model.uploadDraft.content.value = "Private notes\n\nEdited"
+            check(!model.uploadDraft.detach(0))
+            assertEquals("Private notes\n\nEdited", model.uploadDraft.content.value)
+        }
+    }
 
     @Test fun rapidReplaySavesOneNoteAndOneUploadAcrossRelaunch() {
         val title = "Synthetic StudyMate QA " + UUID.randomUUID().toString().take(8)

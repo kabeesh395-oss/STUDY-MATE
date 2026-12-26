@@ -10,6 +10,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,6 +37,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Whatshot
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Paid
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -65,12 +74,14 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -86,6 +97,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -112,6 +125,7 @@ import com.example.ui.theme.PrimaryText
 import com.example.ui.theme.SecondaryText
 import com.example.ui.theme.StatusSuccess
 import com.example.ui.theme.StatusWarning
+import com.example.ui.theme.studyDeskColors
 import com.example.ui.theme.SurfaceDark
 import com.example.ui.viewmodel.StudyViewModel
 
@@ -119,7 +133,9 @@ import com.example.ui.viewmodel.StudyViewModel
 @Composable
 fun HomeScreen(
     viewModel: StudyViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compactNavigation: Boolean = false,
+    onOpenDrawer: () -> Unit = { viewModel.navigateTo("SETTINGS") }
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
     var showDailyWelcomeDialog by remember { mutableStateOf(false) }
@@ -129,262 +145,172 @@ fun HomeScreen(
 
     val displayName = userProfile?.name?.trim()?.takeIf { it.isNotBlank() } ?: "Student"
     val colors = MaterialTheme.colorScheme
+    val desk = studyDeskColors(colors.background == BgDark)
     val animatedProgress by animateFloatAsState(
         targetValue = (userProfile?.semesterProgressPercent ?: 0).coerceIn(0, 100) / 100f,
         animationSpec = tween(450, easing = FastOutSlowInEasing),
         label = "semesterProgress"
     )
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background)
+            .background(desk.canvas)
     ) {
+        val titleSize by animateFloatAsState(
+            targetValue = if (compactNavigation) 18f else 22f,
+            animationSpec = tween(180),
+            label = "studyTitleSize"
+        )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onOpenDrawer, modifier = Modifier.testTag("home_menu_btn")) {
+                Icon(Icons.Default.Menu, contentDescription = "Menu", tint = desk.ink)
+            }
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(Icons.Default.AutoAwesome, contentDescription = "StudyMate AI",
+                    tint = desk.accent, modifier = Modifier.size(23.dp))
+                Text("StudyMate", fontSize = titleSize.sp,
+                    color = desk.ink, fontWeight = FontWeight.Black, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag(if (compactNavigation) "home_title_compact" else "home_title_expanded"))
+            }
+            IconButton(onClick = { viewModel.navigateTo("SEARCH") }, modifier = Modifier.testTag("home_search_btn")) {
+                Icon(Icons.Default.Search, contentDescription = "Search", tint = desk.ink)
+            }
+            IconButton(onClick = { viewModel.navigateTo("PROFILE") }) {
+                Box(
+                    modifier = Modifier.size(38.dp).background(desk.selected, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Person, contentDescription = "Open profile", tint = desk.ink)
+                }
+            }
+        }
         LazyColumn(
             modifier = Modifier
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxWidth()
+                .testTag("home_scroll_content")
                 .padding(horizontal = 20.dp),
-            contentPadding = PaddingValues(bottom = 24.dp, top = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(bottom = 24.dp, top = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // Bold Header Section
-            item {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    // Minimal Top App Bar with Centered Logo
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(
-                            onClick = { viewModel.navigateTo("SETTINGS") },
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(colors.surface)
-                                .border(1.dp, colors.outline, CircleShape)
-                        ) {
-                            Icon(Icons.Default.Menu, contentDescription = "Menu", tint = colors.onSurface)
-                        }
-
-                        // Centered Lightning "S" Logo
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(colors.background)
-                                .border(1.dp, colors.outline, RoundedCornerShape(10.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_lightning_s_logo),
-                                contentDescription = "StudyMate AI",
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            // Quick Theme Switcher Button (Sun/Moon)
-                            IconButton(
-                                onClick = { viewModel.toggleThemeMode() },
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surface)
-                                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                                    .semantics { contentDescription = "Switch theme" }
-                                    .testTag("theme_toggle_btn")
-                            ) {
-                                Text(
-                                    text = if (themeMode == "LIGHT") "☀️" else "🌙",
-                                    fontSize = 16.sp
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(8.dp))
-
-                            IconButton(
-                                onClick = { viewModel.navigateTo("SEARCH") },
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(colors.surface)
-                                    .border(1.dp, colors.outline, CircleShape)
-                                    .testTag("home_search_btn")
-                            ) {
-                                Icon(Icons.Default.Search, contentDescription = "Search", tint = colors.onSurface)
-                            }
-
-                            Spacer(modifier = Modifier.width(8.dp))
-
-                            // Notifications (no badge until unread state is available)
-                            Box {
-                                IconButton(
-                                    onClick = { viewModel.navigateTo("NOTIFICATIONS") },
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(colors.surface)
-                                        .border(1.dp, colors.outline, CircleShape)
-                                        .testTag("home_notifications_btn")
-                                ) {
-                                    Icon(
-                                        imageVector = androidx.compose.material.icons.Icons.Default.Notifications,
-                                        contentDescription = "Notifications",
-                                        tint = colors.onSurface
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    // User Welcome Header
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text(
-                                text = "Hi, $displayName",
-                                style = MaterialTheme.typography.displayMedium,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 22.sp,
-                                color = colors.onSurface
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Let's continue your learning journey",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.onSurfaceVariant,
-                                fontSize = 13.sp
-                            )
-                        }
-
-                        // Avatar with Blue Gradient Border
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Brush.linearGradient(listOf(ElectricBlue, ElectricBlueDark)))
-                                .padding(1.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(colors.background)
-                                    .clickable { viewModel.navigateTo("PROFILE") }
-                                    .semantics { contentDescription = "Open profile" },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = displayName.take(1).uppercase(),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Black,
-                                    color = ElectricBlue
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            item {
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val compact = maxWidth < 380.dp
-                    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 8.dp,
-                        backgroundColor = colors.surface, borderColor = colors.outline) {
-                        Column(Modifier.fillMaxWidth()) {
-                            Row(Modifier.fillMaxWidth().height(8.dp)) {
-                                Box(Modifier.weight(1f).fillMaxHeight().background(ElectricBlueDark))
-                                Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFFF2BA27)))
-                                Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFFED642E)))
-                            }
-                            Column(Modifier.padding(if (compact) 16.dp else 22.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Icon(Icons.Default.Book, contentDescription = null,
-                                        tint = colors.primary, modifier = Modifier.size(20.dp))
-                                    Text("STUDY DESK  /  START HERE", style = MaterialTheme.typography.labelSmall,
-                                        color = colors.onSurfaceVariant, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-                                }
-                                Text("Bring your material in.", style = MaterialTheme.typography.headlineSmall,
-                                    color = colors.onSurface, fontWeight = FontWeight.Bold)
-                                Text("Build a study session from your own notes and files.",
-                                    style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                                Button(onClick = { viewModel.navigateTo("UPLOAD") },
-                                    colors = ButtonDefaults.buttonColors(containerColor = ElectricBlueDark, contentColor = Color.White),
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("home_import_notes_cta")) {
-                                    Text("Choose study material", color = Color.White, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            item {
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 24.dp,
-                    backgroundColor = colors.surface,
-                    borderColor = colors.outline
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Your progress", style = MaterialTheme.typography.titleLarge,
-                            color = colors.onSurface, fontWeight = FontWeight.Bold)
-                        if (userProfile == null) {
-                            Text("Your progress will appear after your profile is available.",
-                                color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                        } else {
-                            Text("Semester progress", style = MaterialTheme.typography.bodyMedium,
-                                color = colors.onSurfaceVariant)
-                            androidx.compose.material3.LinearProgressIndicator(
-                                progress = { animatedProgress },
-                                modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape)
-                            )
-                            Text("${(userProfile?.semesterProgressPercent ?: 0).coerceIn(0, 100)}% complete",
-                                style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-                            Text("${userProfile?.streakDays ?: 0} day streak  •  ${userProfile?.xpPoints ?: 0} XP  •  ${userProfile?.coins ?: 0} coins",
-                                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Study tools", style = MaterialTheme.typography.titleLarge,
-                        color = colors.onSurface, fontWeight = FontWeight.Bold)
-                    val tools = listOf(
-                        Triple("Notes", Icons.Default.Book, "SEARCH"),
-                        Triple("Questions", Icons.Default.Folder, "QUESTION_BANK"),
-                        Triple("Documents", Icons.Default.Storage, "UPLOAD"),
-                        Triple("AI Tutor", Icons.Default.Psychology, "AI_CHAT"),
-                        Triple("Flashcards", Icons.Default.AutoAwesome, "FLASHCARDS"),
-                        Triple("Bookmarks", Icons.Default.Bookmark, "REVISION")
-                    )
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val columns = when {
-                            maxWidth >= 600.dp -> 3
-                            maxWidth >= 240.dp -> 2
-                            else -> 1
+                    Text("Ready to learn?", style = MaterialTheme.typography.displayLarge,
+                        color = desk.ink, fontWeight = FontWeight.Black)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Hi, $displayName. Make one small step today.",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = desk.secondary
+                        )
+                        IconButton(
+                            onClick = { viewModel.toggleThemeMode() },
+                            modifier = Modifier.testTag("theme_toggle_btn")
+                        ) {
+                            Icon(
+                                if (themeMode == "LIGHT") Icons.Default.LightMode else Icons.Default.DarkMode,
+                                contentDescription = "Switch theme", tint = desk.ink
+                            )
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            for (row in tools.chunked(columns)) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    for (index in 0 until columns) {
-                                        if (index < row.size) {
-                                            val tool = row[index]
-                                            QuickAccessTile(label = tool.first, icon = tool.second,
-                                                containerColor = colors.primary, modifier = Modifier.weight(1f),
-                                                onClick = { viewModel.navigateTo(tool.third) })
-                                        } else Spacer(Modifier.weight(1f))
-                                    }
-                                }
+                        IconButton(onClick = { viewModel.navigateTo("NOTIFICATIONS") },
+                            modifier = Modifier.testTag("home_notifications_btn")) {
+                            Icon(Icons.Default.Notifications, contentDescription = "Notifications", tint = desk.ink)
+                        }
+                    }
+                }
+            }
+            item {
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val wide = maxWidth >= 330.dp && LocalDensity.current.fontScale <= 1.15f
+                    val action: @Composable (Modifier) -> Unit = { actionModifier ->
+                        Column(actionModifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Build your study session", style = MaterialTheme.typography.headlineSmall,
+                                color = desk.ink, fontWeight = FontWeight.Black)
+                            Button(
+                                onClick = { viewModel.navigateTo("UPLOAD") },
+                                colors = ButtonDefaults.buttonColors(containerColor = desk.accent, contentColor = desk.onAccent),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("home_import_notes_cta"),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp)
+                            ) {
+                                Text("Choose study material", style = MaterialTheme.typography.bodyMedium,
+                                    color = desk.onAccent, fontWeight = FontWeight.Bold)
                             }
                         }
+                    }
+                    if (wide) {
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            StudyDeskArtwork(Modifier.weight(0.9f).height(148.dp))
+                            action(Modifier.weight(1.1f))
+                        }
+                    } else {
+                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StudyDeskArtwork(Modifier.size(120.dp))
+                            action(Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Your progress", style = MaterialTheme.typography.titleLarge,
+                        color = desk.ink, fontWeight = FontWeight.Black)
+                    if (userProfile == null) {
+                        Text("Your progress will appear after your profile is available.",
+                            color = desk.secondary, style = MaterialTheme.typography.bodyMedium)
+                    } else {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text("Semester progress", Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium, color = desk.secondary)
+                            Text("${(userProfile?.semesterProgressPercent ?: 0).coerceIn(0, 100)}% complete",
+                                style = MaterialTheme.typography.bodyMedium, color = desk.ink,
+                                fontWeight = FontWeight.Bold)
+                        }
+                        Box(
+                            Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(desk.track)
+                                .progressSemantics((userProfile?.semesterProgressPercent ?: 0).coerceIn(0, 100) / 100f)
+                        ) {
+                            Box(
+                                Modifier.fillMaxHeight().fillMaxWidth(animatedProgress)
+                                    .clip(CircleShape).background(desk.accent)
+                            )
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            StudyDeskStat(Icons.Default.Whatshot, "${userProfile?.streakDays ?: 0}", "day streak",
+                                Modifier.weight(1f))
+                            StudyDeskStat(Icons.Default.Bolt, "${userProfile?.xpPoints ?: 0}", "XP",
+                                Modifier.weight(1f))
+                            StudyDeskStat(Icons.Default.Paid, "${userProfile?.coins ?: 0}", "coins",
+                                Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+            item {
+                Column {
+                    Text("Study tools", style = MaterialTheme.typography.titleLarge,
+                        color = desk.ink, fontWeight = FontWeight.Black)
+                    val tools = listOf(
+                        DeskTool("AI Tutor", "Study help and explanations", Icons.Default.Psychology, "AI_CHAT"),
+                        DeskTool("Practice tests", "Check your understanding", Icons.Default.Checklist, "EXAM_MODE"),
+                        DeskTool("Notes", "Find saved study notes", Icons.Default.Book, "SEARCH"),
+                        DeskTool("Questions", "Browse your question bank", Icons.Default.Folder, "QUESTION_BANK"),
+                        DeskTool("Documents", "Add a study document", Icons.Default.Storage, "UPLOAD"),
+                        DeskTool("Flashcards", "Review what you learned", Icons.Default.AutoAwesome, "FLASHCARDS"),
+                        DeskTool("Bookmarks", "Open your revision planner", Icons.Default.Bookmark, "REVISION")
+                    )
+                    tools.forEachIndexed { index, tool ->
+                        StudyDeskToolRow(tool) { viewModel.navigateTo(tool.route) }
+                        if (index < tools.lastIndex) HorizontalDivider(color = desk.divider)
                     }
                 }
             }
@@ -627,6 +553,56 @@ fun HomeScreen(
                 }
             )
         }
+    }
+}
+
+/** Decorative one-shot entrance. Compose applies the platform motion duration scale. */
+@Composable
+fun StudyDeskArtwork(modifier: Modifier = Modifier) {
+    var artworkReady by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { artworkReady = true }
+    val artScale by animateFloatAsState(
+        targetValue = if (artworkReady) 1f else 0.96f,
+        animationSpec = tween(320, easing = FastOutSlowInEasing), label = "deskArtwork"
+    )
+    Image(
+        painterResource(R.drawable.ic_study_desk_notebook),
+        contentDescription = null,
+        modifier = modifier.graphicsLayer { scaleX = artScale; scaleY = artScale }
+    )
+}
+
+private data class DeskTool(val label: String, val detail: String, val icon: ImageVector, val route: String)
+
+@Composable
+private fun StudyDeskStat(icon: ImageVector, value: String, label: String, modifier: Modifier) {
+    val desk = studyDeskColors(MaterialTheme.colorScheme.background == BgDark)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(icon, contentDescription = null, tint = desk.ink, modifier = Modifier.size(18.dp))
+            Text(value, style = MaterialTheme.typography.bodyMedium, color = desk.ink, fontWeight = FontWeight.Bold)
+        }
+        Text(label, style = MaterialTheme.typography.bodySmall, color = desk.secondary)
+    }
+}
+
+@Composable
+private fun StudyDeskToolRow(tool: DeskTool, onClick: () -> Unit) {
+    val desk = studyDeskColors(MaterialTheme.colorScheme.background == BgDark)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(Modifier.size(44.dp).background(desk.toolTint, RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center) {
+            Icon(tool.icon, contentDescription = null, tint = desk.ink, modifier = Modifier.size(23.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(tool.label, style = MaterialTheme.typography.titleMedium, color = desk.ink)
+            Text(tool.detail, style = MaterialTheme.typography.bodySmall, color = desk.secondary)
+        }
+        Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = desk.ink)
     }
 }
 

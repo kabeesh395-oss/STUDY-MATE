@@ -2,6 +2,8 @@ package com.example.ui.viewmodel
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppDatabase
@@ -102,6 +104,14 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     private val _unitsForSelectedSubject = MutableStateFlow<List<UnitEntity>>(emptyList())
     val unitsForSelectedSubject: StateFlow<List<UnitEntity>> = _unitsForSelectedSubject.asStateFlow()
 
+    internal var uploadDraft by androidx.compose.runtime.mutableStateOf(UploadDraft())
+        private set
+
+    private fun discardUploadDraft() {
+        uploadDraft.importJob?.cancel()
+        uploadDraft = UploadDraft()
+    }
+
     // Upload & AI Processing state
     private val _isProcessingUpload = MutableStateFlow(false)
     val isProcessingUpload: StateFlow<Boolean> = _isProcessingUpload.asStateFlow()
@@ -152,20 +162,61 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // Keep navigation origins separate from stored data and account state.
+    private val dockRoots = setOf("HOME", "QUESTION_BANK", "CAREER_HUB", "AI_CHAT", "EXAM_MODE", "PROFILE")
+    private val secondaryOrigins = mutableMapOf<String, String>()
+
     fun navigateTo(screen: String) {
-        if (screen == "UPLOAD" && _currentScreen.value != "UPLOAD") _uploadSaveError.value = null
+        val previous = _currentScreen.value
+        if (previous == screen) return
+        if (previous == "UPLOAD") discardUploadDraft()
+        if (screen == "UPLOAD") _uploadSaveError.value = null
+        if (screen !in dockRoots) {
+            when {
+                previous in dockRoots || (previous in setOf("QUIZ", "FLASHCARDS") && screen !in setOf("QUIZ", "FLASHCARDS")) -> secondaryOrigins[screen] = previous
+                screen == "SUBJECT_DETAIL" && previous == "SEARCH" -> secondaryOrigins[screen] = previous
+                screen == "UPLOAD" && previous == "SUBJECT_DETAIL" -> secondaryOrigins[screen] = previous
+                screen == "SIGNUP" && previous == "LOGIN" -> secondaryOrigins[screen] = previous
+                else -> secondaryOrigins.remove(screen)
+            }
+        }
         _currentScreen.value = screen
     }
 
-    fun returnFromUpload() {
-        if (_currentScreen.value == "UPLOAD") {
+    /** Native Android back and visible search back share the same safe destination. */
+    fun navigateBack() {
+        val current = _currentScreen.value
+        if (current == "HOME" || current == "SPLASH") return
+        val fallback = when (current) {
+            "LOGIN", "SIGNUP", "SETTINGS" -> "PROFILE"
+            "QUIZ", "FLASHCARDS" -> "EXAM_MODE"
+            else -> "HOME"
+        }
+        val target = if (current in dockRoots) "HOME" else secondaryOrigins.remove(current) ?: fallback
+        if (current == "UPLOAD") discardUploadDraft()
+        _currentScreen.value = target
+    }
+
+    fun returnFromUpload(operationId: String? = null) {
+        if (_currentScreen.value == "UPLOAD" && (operationId == null || uploadDraft.operationId == operationId)) {
+            discardUploadDraft()
             _currentScreen.value = if (_selectedSubject.value == null) "HOME" else "SUBJECT_DETAIL"
         }
     }
 
+    private var unitObserver: kotlinx.coroutines.Job? = null
+
     fun selectSubject(subject: SubjectEntity) {
+        if (_selectedSubject.value?.id == subject.id && unitObserver?.isActive == true) {
+            _selectedSubject.value = subject
+            return
+        }
+        unitObserver?.cancel()
+        _unitsForSelectedSubject.value = emptyList()
+        _selectedUnit.value = null
+        _selectedNote.value = null
         _selectedSubject.value = subject
-        viewModelScope.launch {
+        unitObserver = viewModelScope.launch {
             repository.getUnitsForSubject(subject.id).collect { units ->
                 _unitsForSelectedSubject.value = units
             }
@@ -218,6 +269,9 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             repository.deleteSubject(subjectId)
             authRepository.deleteSubjectFromFirestore(subjectId)
             if (_selectedSubject.value?.id == subjectId) {
+                unitObserver?.cancel()
+                _selectedUnit.value = null
+                _selectedNote.value = null
                 _selectedSubject.value = null
                 _unitsForSelectedSubject.value = emptyList()
                 _currentScreen.value = "HOME"
@@ -255,6 +309,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
 
     // Reset All User Data
     fun resetAllUserData() {
+        discardUploadDraft()
         viewModelScope.launch {
             repository.clearAllUserData()
             repository.seedInitialDataIfEmpty(getApplication())
@@ -397,7 +452,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 val created = repository.saveSmartNotesDraft(note, uploadedFile)
                 savedLocally = true
                 if (!created) {
-                    returnFromUpload()
+                    returnFromUpload(operationId)
                     return@launch
                 }
 
@@ -414,7 +469,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 if (!repository.hasFreeAiSession()) {
-                    returnFromUpload()
+                    returnFromUpload(operationId)
                     return@launch
                 }
 
@@ -473,7 +528,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 repository.updateNote(generated)
                 _selectedNote.value = generated
-                returnFromUpload()
+                returnFromUpload(operationId)
 
                 if (authRepository.currentUser != null) {
                     authRepository.syncSummaryToFirestore(
@@ -489,8 +544,9 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
+                if (uploadDraft.operationId != operationId) return@launch
                 if (savedLocally) {
-                    returnFromUpload()
+                    returnFromUpload(operationId)
                 } else {
                     _uploadSaveError.value = "Couldn’t save these notes. Your draft is still here. Try again."
                 }

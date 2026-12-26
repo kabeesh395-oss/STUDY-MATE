@@ -2,4 +2,5 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <files-path name="uploaded_papers" path="uploaded_papers/" />
     <files-path name="internal_files" path="." />
+    <cache-path name="note_scans" path="note_scans/" />
 </paths>

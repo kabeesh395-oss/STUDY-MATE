@@ -15,6 +15,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,6 +37,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.WorkOutline
+import androidx.compose.material.icons.outlined.Quiz
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Book
@@ -49,6 +59,7 @@ import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.ripple
 import androidx.compose.foundation.Image
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -76,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.theme.BgDark
+import com.example.ui.theme.studyDeskColors
 import com.example.ui.theme.CardBorderDark
 import com.example.ui.theme.CardDark
 import com.example.ui.theme.CyberPurple
@@ -451,110 +463,6 @@ fun AnimatedStreakFlame(streakDays: Int, modifier: Modifier = Modifier) {
         )
     }
 }
-
-@Composable
-fun BottomNavBar(
-    currentScreen: String,
-    onNavigate: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = MaterialTheme.colorScheme
-    val accent = if (colors.background == com.example.ui.theme.BgDark) ElectricBlueLight else ElectricBlueDark
-    val items = listOf(
-        NavItem("HOME", "Home", Icons.Default.Home),
-        NavItem("QUESTION_BANK", "Library", Icons.Default.Folder),
-        NavItem("AI_CHAT", "AI Tutor", Icons.Default.Chat),
-        NavItem("EXAM_MODE", "Tests", Icons.Default.AutoAwesome),
-        NavItem("CAREER_HUB", "Career", Icons.Default.Work),
-        NavItem("PROFILE", "Profile", Icons.Default.Person)
-    )
-
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .border(1.dp, colors.outline, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-            .navigationBarsPadding(),
-        color = colors.surface,
-        tonalElevation = 6.dp
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp, horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            items.forEach { item ->
-                val isSelected = currentScreen == item.route
-
-                val iconScale by animateFloatAsState(
-                    targetValue = if (isSelected) 1.15f else 1.0f,
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-                    label = "navIconScale"
-                )
-
-                val iconColor by animateColorAsState(
-                    targetValue = if (isSelected) accent else colors.onSurfaceVariant,
-                    animationSpec = tween(200),
-                    label = "navIconColor"
-                )
-
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (isSelected) accent.copy(alpha = 0.12f) else Color.Transparent)
-                        .clickable { onNavigate(item.route) }
-                        .padding(vertical = 6.dp)
-                        .testTag("nav_item_${item.route.lowercase()}")
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Box(
-                            modifier = Modifier.size(24.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = item.icon,
-                                contentDescription = item.label,
-                                tint = iconColor,
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .scale(iconScale)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = item.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 10.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) ElectricBlue else SecondaryText,
-                            maxLines = 1
-                        )
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Box(
-                            modifier = Modifier
-                                .width(if (isSelected) 14.dp else 0.dp)
-                                .height(2.dp)
-                                .clip(RoundedCornerShape(1.dp))
-                                .background(if (isSelected) accent else Color.Transparent)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-data class NavItem(
-    val route: String,
-    val label: String,
-    val icon: ImageVector
-)
 
 @Composable
 fun VoicePlayerBar(

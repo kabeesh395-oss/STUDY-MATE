@@ -67,6 +67,8 @@ fun FirebaseAuthCard(
 ) {
     val currentUser by authViewModel.currentUser.collectAsState()
     val isAuthenticated by authViewModel.isAuthenticated.collectAsState()
+    val isGuestSession by authViewModel.isGuestSession.collectAsState()
+    val authError by authViewModel.errorMessage.collectAsState()
     var showLogoutDialog by remember { mutableStateOf(false) }
 
     GlassCard(
@@ -120,7 +122,11 @@ fun FirebaseAuthCard(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (isAuthenticated) "Firestore Synced" else "Logged Out",
+                            text = when {
+                                isAuthenticated -> "Cloud signed in"
+                                isGuestSession -> "Offline guest"
+                                else -> "Logged out"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = if (isAuthenticated) PrimaryText else SecondaryText,
                             fontSize = 10.sp,
@@ -131,6 +137,10 @@ fun FirebaseAuthCard(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+            authError?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFFFB4AA))
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
             if (isAuthenticated && currentUser != null) {
                 // Authenticated User Profile Details
@@ -222,7 +232,8 @@ fun FirebaseAuthCard(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "Sign in to save your study progress, custom notes, and AI chat history in Firebase.",
+                        text = if (isGuestSession) "Guest mode is not signed in to Firebase. Sign in to use cloud features."
+                            else "Sign in to connect a cloud account.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = SecondaryText,
                         fontSize = 12.sp
@@ -262,6 +273,11 @@ fun FirebaseAuthCard(
                             Text("Register", color = PrimaryText, fontWeight = FontWeight.Bold)
                         }
                     }
+                    if (isGuestSession) {
+                        TextButton(onClick = { showLogoutDialog = true }, modifier = Modifier.testTag("guest_logout_btn")) {
+                            Text("Exit guest session", color = PrimaryText)
+                        }
+                    }
                 }
             }
         }
@@ -280,7 +296,8 @@ fun FirebaseAuthCard(
             },
             text = {
                 Text(
-                    text = "Are you sure you want to log out of your StudyMate AI account?",
+                    text = if (isGuestSession) "Exit this offline guest session? Saved study records stay on the device."
+                        else "Are you sure you want to log out of your StudyMate AI account?",
                     style = MaterialTheme.typography.bodyMedium,
                     color = SecondaryText
                 )
