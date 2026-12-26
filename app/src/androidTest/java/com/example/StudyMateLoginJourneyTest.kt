@@ -34,7 +34,7 @@ class StudyMateLoginJourneyTest {
         lateinit var model: StudyViewModel
         lateinit var auth: AuthViewModel
         app.activityRule.scenario.onActivity {
-            model = ViewModelProvider(it)[StudyViewModel::class.java]
+            model = it.activeDeviceStudyModelForTest()
             auth = ViewModelProvider(it)[AuthViewModel::class.java]
         }
         // Do not race the initial splash transition with the first photographic capture.

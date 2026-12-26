@@ -1,7 +1,6 @@
 package com.example
 
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -15,7 +14,6 @@ import com.example.ui.viewmodel.StagedFile
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.lifecycle.ViewModelProvider
 import androidx.room.withTransaction
 import com.example.data.local.entities.ChatMessageEntity
 import kotlinx.coroutines.flow.first
@@ -73,7 +71,7 @@ class SmartNotesSaveJourneyTest {
         val body = "Cell division and cell growth. ".repeat(16) + token
         lateinit var model: StudyViewModel
         app.activityRule.scenario.onActivity {
-            model = ViewModelProvider(it)[StudyViewModel::class.java]
+            model = it.activeDeviceStudyModelForTest()
             model.navigateTo("HOME")
             model.processUpload(title, body, "no-parent", "no-unit", UUID.randomUUID().toString())
         }
@@ -100,7 +98,7 @@ class SmartNotesSaveJourneyTest {
         val context = app.activity.applicationContext
         lateinit var model: StudyViewModel
         app.activityRule.scenario.onActivity {
-            model = ViewModelProvider(it)[StudyViewModel::class.java]
+            model = it.activeDeviceStudyModelForTest()
             model.navigateTo("UPLOAD")
         }
         val firstId = model.uploadDraft.operationId
@@ -109,6 +107,7 @@ class SmartNotesSaveJourneyTest {
         closeSoftKeyboard()
         app.waitForIdle()
         app.activityRule.scenario.recreate()
+        app.activityRule.scenario.onActivity { check(it.activeDeviceStudyModelForTest() === model) }
         app.onNodeWithTag("upload_title_input").assertTextContains(title)
         app.onNodeWithTag("upload_content_input").assertTextContains(text)
         assertEquals(firstId, model.uploadDraft.operationId)
@@ -126,7 +125,7 @@ class SmartNotesSaveJourneyTest {
     @Test fun removeOnlyTheSelectedImportAfterRotation() {
         lateinit var model: StudyViewModel
         app.activityRule.scenario.onActivity {
-            model = ViewModelProvider(it)[StudyViewModel::class.java]
+            model = it.activeDeviceStudyModelForTest()
             model.navigateTo("UPLOAD")
             model.uploadDraft.content.value = "Private notes"
             model.uploadDraft.append(StagedFile("a.txt", "TXT", "1 KB", sampleText = "First file"))
@@ -153,7 +152,7 @@ class SmartNotesSaveJourneyTest {
         val operationId = UUID.randomUUID().toString()
         lateinit var model: StudyViewModel
         app.activityRule.scenario.onActivity {
-            model = ViewModelProvider(it)[StudyViewModel::class.java]
+            model = it.activeDeviceStudyModelForTest()
             model.processUpload(title, text, "synthetic-subject", "synthetic-unit", operationId)
             model.processUpload(title, text, "synthetic-subject", "synthetic-unit", operationId)
         }
@@ -170,7 +169,7 @@ class SmartNotesSaveJourneyTest {
             dao.updateUploadedFile(file.copy(fileName = "Renamed $title.txt"))
         }
         app.activityRule.scenario.onActivity {
-            model = ViewModelProvider(it)[StudyViewModel::class.java]
+            model = it.activeDeviceStudyModelForTest()
             model.processUpload(title, text, "synthetic-subject", "synthetic-unit", operationId)
         }
         app.waitUntil(15_000) { !model.isProcessingUpload.value }
@@ -189,7 +188,7 @@ class SmartNotesSaveJourneyTest {
             dao.getAllChatMessages().first().single { it.message == text }
         }
         app.activityRule.scenario.onActivity {
-            val model = ViewModelProvider(it)[StudyViewModel::class.java]
+            val model = it.activeDeviceStudyModelForTest()
             model.saveChatMessageToNotes(reply)
             model.saveChatMessageToNotes(reply)
         }
@@ -206,7 +205,7 @@ class SmartNotesSaveJourneyTest {
         lateinit var model: StudyViewModel
         for (total in 1..2) {
             app.activityRule.scenario.onActivity {
-                model = ViewModelProvider(it)[StudyViewModel::class.java]
+                model = it.activeDeviceStudyModelForTest()
                 model.processUpload(title, text, "synthetic-subject", "synthetic-unit", UUID.randomUUID().toString())
             }
             app.waitUntil(15_000) {
@@ -226,13 +225,10 @@ class SmartNotesSaveJourneyTest {
     }
 
     private fun rowCount(context: Context, table: String, column: String, value: String): Int {
-        val dbFile = context.getDatabasePath("studymate_db")
-        if (!dbFile.exists()) return 0
-        return SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
-            db.rawQuery("SELECT COUNT(*) FROM $table WHERE $column = ?", arrayOf(value)).use {
-                check(it.moveToFirst())
-                it.getInt(0)
-            }
+        val db = AppDatabase.getInstance(context, null).openHelper.readableDatabase
+        return db.query("SELECT COUNT(*) FROM $table WHERE $column = ?", arrayOf(value)).use {
+            check(it.moveToFirst())
+            it.getInt(0)
         }
     }
 }

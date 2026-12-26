@@ -16,7 +16,6 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.performTextInput
 import androidx.test.espresso.Espresso.closeSoftKeyboard
 import androidx.test.espresso.Espresso.pressBack
-import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.ui.viewmodel.StudyViewModel
 import org.junit.Rule
@@ -31,7 +30,7 @@ class StudyDeskHomeJourneyTest {
     @Test fun redesignedDashboardRetainsNavigationAndThemeSwitcher() {
         lateinit var model: StudyViewModel
         app.activityRule.scenario.onActivity {
-            model = ViewModelProvider(it)[StudyViewModel::class.java]
+            model = it.activeDeviceStudyModelForTest()
             model.navigateTo("HOME")
         }
         app.onNodeWithText("Ready to learn?").assertIsDisplayed()
@@ -51,7 +50,7 @@ class StudyDeskHomeJourneyTest {
     @Test fun scrollDrawerSearchAndBackUseRealActivityRoutes() {
         lateinit var model: StudyViewModel
         app.activityRule.scenario.onActivity {
-            model = ViewModelProvider(it)[StudyViewModel::class.java]
+            model = it.activeDeviceStudyModelForTest()
             model.navigateTo("HOME")
         }
         app.onNodeWithTag("study_navigation_expanded").assertIsDisplayed()
