@@ -45,6 +45,24 @@ public class StudyTextReaderTest {
         StudyTextReader.read("a.txt", new ByteArrayInputStream(data));
     }
 
+    @Test public void acceptsDocumentAtAdvertisedTextLimit() throws Exception {
+        String text = new String(new char[20_000]).replace('\0', 'x');
+        String doc = "<w:p xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:t>" + text + "</w:t></w:p>";
+        assertEquals(text, StudyTextReader.read("limit.docx", archive("word/document.xml", doc)));
+    }
+
+    @Test public void countsOnlyActualSeparatorsBetweenSlides() throws Exception {
+        String text = new String(new char[19_998]).replace('\0', 'x');
+        assertEquals(text + "\ny", StudyTextReader.read("limit.pptx", archive(
+            "ppt/slides/slide1.xml", slide(text), "ppt/slides/slide2.xml", slide("y"))));
+    }
+
+    @Test(expected = IOException.class) public void stillRejectsOversizedDocument() throws Exception {
+        String text = new String(new char[20_001]).replace('\0', 'x');
+        String doc = "<w:p xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:t>" + text + "</w:t></w:p>";
+        StudyTextReader.read("oversized.docx", archive("word/document.xml", doc));
+    }
+
     @Test public void unsupportedFormatsDoNotProduceStudyText() throws Exception {
         assertEquals("", StudyTextReader.read("a.pdf", new ByteArrayInputStream(new byte[]{1, 2, 3})));
     }

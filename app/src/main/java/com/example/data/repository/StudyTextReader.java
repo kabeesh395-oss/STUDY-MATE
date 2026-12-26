@@ -50,7 +50,7 @@ public final class StudyTextReader {
                 left -= xml.length;
                 int page = slides ? Integer.parseInt(path.substring("ppt/slides/slide".length(), path.length() - 4)) : 1;
                 String text = extractXml(decode(xml), slides ? DRAWING : WORD);
-                chars += text.length() + 1;
+                chars += text.length() + (parts.isEmpty() ? 0 : 1);
                 if (chars > MAX_TEXT || parts.put(page, text) != null) throw new IOException("Invalid or oversized document");
             }
         }
@@ -102,9 +102,13 @@ public final class StudyTextReader {
                 if (!namespace.equals(uri)) return;
                 if ("t".equals(name)) inText = false;
                 if ("p".equals(name)) text.append('\n');
-                if (text.length() > MAX_TEXT) throw new SAXException("Too much text");
+                // The XML part is already byte-bounded. Allow structural trailing whitespace
+                // until the final trim, without accepting oversized extracted text.
+                if (text.length() > 2 * 1024 * 1024) throw new SAXException("Too much text");
             }
         });
-        return text.toString().trim();
+        String extracted = text.toString().trim();
+        if (extracted.length() > MAX_TEXT) throw new IOException("Too much text");
+        return extracted;
     }
 }
