@@ -146,7 +146,7 @@ fun SubjectDetailScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(
-                            onClick = { viewModel.navigateTo("HOME") },
+                            onClick = { viewModel.navigateBack() },
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .background(CardDark.copy(alpha = 0.8f))

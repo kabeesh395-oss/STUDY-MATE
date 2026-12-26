@@ -3,6 +3,13 @@ package com.example
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.lifecycle.ViewModelProvider
 import androidx.room.withTransaction
 import com.example.data.local.entities.ChatMessageEntity
@@ -20,6 +27,33 @@ import java.util.UUID
 @RunWith(AndroidJUnit4::class)
 class SmartNotesSaveJourneyTest {
     @get:Rule val app = createAndroidComposeRule<MainActivity>()
+
+    @Test fun searchFindsBodyTextAndOpensTheSavedNoteWithoutASubject() {
+        val token = "mitosis" + UUID.randomUUID().toString().take(8)
+        val title = "Reading " + UUID.randomUUID().toString().take(6)
+        val body = "Cell division and cell growth. ".repeat(16) + token
+        lateinit var model: StudyViewModel
+        app.activityRule.scenario.onActivity {
+            model = ViewModelProvider(it)[StudyViewModel::class.java]
+            model.navigateTo("HOME")
+            model.processUpload(title, body, "no-parent", "no-unit", UUID.randomUUID().toString())
+        }
+        app.waitUntil(30_000) { !model.isProcessingUpload.value }
+        val query = "  ${token.uppercase()}  "
+        app.activityRule.scenario.onActivity {
+            model.setSearchQuery(query)
+            model.navigateTo("SEARCH")
+        }
+        app.waitUntil(10_000) { app.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
+        app.onNodeWithText(title).performClick()
+        app.onNodeWithTag("note_reader").assertIsDisplayed()
+        app.onNodeWithTag("note_reader").performScrollToNode(hasText(body))
+        app.onNodeWithText(body).assertIsDisplayed()
+        app.onNodeWithText("Close").performClick()
+        app.onNodeWithText(title).assertIsDisplayed()
+        assertEquals(query, model.searchQuery.value)
+        assertEquals("SEARCH", model.currentScreen.value)
+    }
 
     @Test fun rapidReplaySavesOneNoteAndOneUploadAcrossRelaunch() {
         val title = "Synthetic StudyMate QA " + UUID.randomUUID().toString().take(8)

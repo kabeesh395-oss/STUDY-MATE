@@ -191,9 +191,19 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private var unitObserver: kotlinx.coroutines.Job? = null
+
     fun selectSubject(subject: SubjectEntity) {
+        if (_selectedSubject.value?.id == subject.id && unitObserver?.isActive == true) {
+            _selectedSubject.value = subject
+            return
+        }
+        unitObserver?.cancel()
+        _unitsForSelectedSubject.value = emptyList()
+        _selectedUnit.value = null
+        _selectedNote.value = null
         _selectedSubject.value = subject
-        viewModelScope.launch {
+        unitObserver = viewModelScope.launch {
             repository.getUnitsForSubject(subject.id).collect { units ->
                 _unitsForSelectedSubject.value = units
             }
@@ -246,6 +256,9 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             repository.deleteSubject(subjectId)
             authRepository.deleteSubjectFromFirestore(subjectId)
             if (_selectedSubject.value?.id == subjectId) {
+                unitObserver?.cancel()
+                _selectedUnit.value = null
+                _selectedNote.value = null
                 _selectedSubject.value = null
                 _unitsForSelectedSubject.value = emptyList()
                 _currentScreen.value = "HOME"
