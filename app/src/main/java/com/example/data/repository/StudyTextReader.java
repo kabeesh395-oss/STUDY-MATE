@@ -49,7 +49,7 @@ public final class StudyTextReader {
                 byte[] xml = readPart(zip, Math.min(left, 2 * 1024 * 1024));
                 left -= xml.length;
                 int page = slides ? Integer.parseInt(path.substring("ppt/slides/slide".length(), path.length() - 4)) : 1;
-                String text = extractXml(decode(xml), slides ? DRAWING : WORD);
+                String text = extractXml(decodeXml(xml), slides ? DRAWING : WORD);
                 chars += text.length() + (parts.isEmpty() ? 0 : 1);
                 if (chars > MAX_TEXT || parts.put(page, text) != null) throw new IOException("Invalid or oversized document");
             }
@@ -62,6 +62,15 @@ public final class StudyTextReader {
     private static String decode(byte[] bytes) throws IOException {
         String value = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
         return value.startsWith("\uFEFF") ? value.substring(1) : value;
+    }
+
+    private static String decodeXml(byte[] bytes) throws IOException {
+        // OOXML parts can legally be UTF-16 with a byte-order mark. Keep TXT UTF-8-only.
+        if (bytes.length >= 2 && ((bytes[0] == (byte) 0xFF && bytes[1] == (byte) 0xFE)
+                || (bytes[0] == (byte) 0xFE && bytes[1] == (byte) 0xFF))) {
+            return StandardCharsets.UTF_16.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
+        }
+        return decode(bytes);
     }
 
     private static byte[] readPart(InputStream in, int limit) throws IOException {

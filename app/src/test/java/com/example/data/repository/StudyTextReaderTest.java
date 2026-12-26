@@ -19,6 +19,34 @@ public class StudyTextReaderTest {
         return new ByteArrayInputStream(bytes.toByteArray());
     }
 
+    private static ByteArrayInputStream archiveBytes(String part, byte[] xml) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            zip.putNextEntry(new ZipEntry(part));
+            zip.write(xml);
+            zip.closeEntry();
+        }
+        return new ByteArrayInputStream(bytes.toByteArray());
+    }
+
+    @Test public void importsUtf16WordXmlWithBom() throws Exception {
+        String xml = "<?xml version=\"1.0\" encoding=\"UTF-16\"?><w:p xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:t>தமிழ் study</w:t></w:p>";
+        assertEquals("தமிழ் study", StudyTextReader.read("a.docx", archiveBytes("word/document.xml", xml.getBytes(StandardCharsets.UTF_16))));
+    }
+
+    @Test public void importsLittleEndianUtf16SlideWithBom() throws Exception {
+        byte[] le = ("<?xml version=\"1.0\" encoding=\"UTF-16\"?>" + slide("Equation 2")).getBytes(StandardCharsets.UTF_16LE);
+        byte[] xml = new byte[le.length + 2];
+        xml[0] = (byte) 0xFF;
+        xml[1] = (byte) 0xFE;
+        System.arraycopy(le, 0, xml, 2, le.length);
+        assertEquals("Equation 2", StudyTextReader.read("a.pptx", archiveBytes("ppt/slides/slide1.xml", xml)));
+    }
+
+    @Test(expected = IOException.class) public void stillRejectsUtf16Doctype() throws Exception {
+        StudyTextReader.read("a.docx", archiveBytes("word/document.xml", "<!DOCTYPE foo><foo/>".getBytes(StandardCharsets.UTF_16)));
+    }
+
     private static String slide(String value) {
         return "<a:p xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><a:t>" + value + "</a:t></a:p>";
     }
