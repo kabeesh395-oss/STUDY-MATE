@@ -28,6 +28,40 @@ import java.util.UUID
 class SmartNotesSaveJourneyTest {
     @get:Rule val app = createAndroidComposeRule<MainActivity>()
 
+    @Test fun readActualPdfAndPhotoOnDevice() = runBlocking<Unit> {
+        val context = app.activity.applicationContext
+        val pdf = java.io.File.createTempFile("qa-", ".pdf", context.cacheDir)
+        val image = java.io.File.createTempFile("qa-", ".png", context.cacheDir)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 68f
+            color = android.graphics.Color.BLACK
+        }
+        try {
+            val document = android.graphics.pdf.PdfDocument()
+            try {
+                val page = document.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(1050, 500, 1).create())
+                page.canvas.drawText("Photosynthesis", 50f, 160f, paint)
+                document.finishPage(page)
+                pdf.outputStream().use { document.writeTo(it) }
+            } finally { document.close() }
+            val bitmap = android.graphics.Bitmap.createBitmap(1080, 450, android.graphics.Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(android.graphics.Color.WHITE)
+            android.graphics.Canvas(bitmap).drawText("Database Systems", 50f, 180f, paint)
+            image.outputStream().use { check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+            bitmap.recycle()
+            val reader = com.example.data.repository.StudyScanReader
+            val digital = reader.read(context, android.net.Uri.fromFile(pdf), pdf = true)
+            val scan = reader.read(context, android.net.Uri.fromFile(image), pdf = false)
+            check(digital.contains("Photosynthesis", ignoreCase = true))
+            check(scan.contains("Database", ignoreCase = true))
+            pdf.writeText("not a PDF")
+            check(runCatching { reader.read(context, android.net.Uri.fromFile(pdf), pdf = true) }.isFailure)
+        } finally {
+            pdf.delete()
+            image.delete()
+        }
+    }
+
     @Test fun searchFindsBodyTextAndOpensTheSavedNoteWithoutASubject() {
         val token = "mitosis" + UUID.randomUUID().toString().take(8)
         val title = "Reading " + UUID.randomUUID().toString().take(6)

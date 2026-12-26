@@ -2,6 +2,10 @@ package com.example.ui.screens
 
 import androidx.compose.runtime.rememberCoroutineScope
 import com.example.data.repository.StudyTextReader
+import com.example.data.repository.StudyScanReader
+import java.io.File
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -193,20 +197,30 @@ fun UploadNotesScreen(
                                 } catch (e: Exception) {
                                     // Some providers do not expose a display name.
                                 }
-                                val type = fileName.substringAfterLast('.', "").uppercase(java.util.Locale.ROOT)
-                                val extractedText = if (type in setOf("TXT", "DOCX", "PPTX")) {
-                                    try {
-                                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                                val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+                                val type = when {
+                                    mime == "application/pdf" -> "PDF"
+                                    mime?.startsWith("image/") == true -> "IMAGE"
+                                    else -> fileName.substringAfterLast('.', "").uppercase(java.util.Locale.ROOT)
+                                }
+                                val extractedText = try {
+                                    when (type) {
+                                        "TXT", "DOCX", "PPTX" -> context.contentResolver.openInputStream(uri)?.use { stream ->
                                             StudyTextReader.read(fileName, stream)
                                         }.orEmpty()
-                                    } catch (_: Exception) {
-                                        ""
+                                        "PDF" -> StudyScanReader.read(context, uri, pdf = true)
+                                        "IMAGE", "JPG", "JPEG", "PNG", "WEBP" -> StudyScanReader.read(context, uri, pdf = false)
+                                        else -> ""
                                     }
-                                } else ""
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    ""
+                                }
 
                                 StagedFile(
                                     name = fileName,
-                                    type = type.takeIf { it in setOf("TXT", "DOCX", "PPTX", "PDF", "DOC", "PPT", "PNG", "JPG", "JPEG") } ?: "OTHER",
+                                    type = type.takeIf { it in setOf("TXT", "DOCX", "PPTX", "PDF", "DOC", "PPT", "PNG", "JPG", "JPEG", "IMAGE", "WEBP") } ?: "OTHER",
                                     sizeFormatted = try {
                                     context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
                                         "%.0f KB".format((descriptor.statSize / 1024.0).coerceAtLeast(1.0))
@@ -219,11 +233,12 @@ fun UploadNotesScreen(
                                 )
                             }
                         }
-                        stagedFiles = stagedFiles + newStaged
-                        if (title.isBlank()) title = newStaged.first().name.substringBeforeLast(".")
+                        val readable = newStaged.filter { it.sampleText.isNotBlank() }
+                        stagedFiles = stagedFiles + readable
+                        if (title.isBlank()) title = readable.firstOrNull()?.name?.substringBeforeLast(".").orEmpty()
                         val text = newStaged.map { it.sampleText }.filter { it.isNotBlank() }
                         if (text.size < newStaged.size) {
-                            Toast.makeText(context, "Some files are unsupported, empty, too large or unreadable. Review the text before saving.", Toast.LENGTH_LONG).show()
+                            Toast.makeText(context, "Some files couldn’t be read. Use a smaller unlocked file or paste its text.", Toast.LENGTH_LONG).show()
                         }
                         if (text.isNotEmpty()) {
                             noteContent = (listOf(noteContent).filter { it.isNotBlank() } + text).joinToString("\n\n")
@@ -236,11 +251,36 @@ fun UploadNotesScreen(
         }
     }
 
-    val cameraLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicturePreview()
-    ) { bitmap ->
-        if (bitmap != null) {
-            Toast.makeText(context, "Camera OCR is not available yet. Paste recognized text to generate notes.", Toast.LENGTH_LONG).show()
+    val scanDir = File(context.cacheDir, "note_scans")
+    var pendingPhoto by rememberSaveable { mutableStateOf<String?>(null) }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        val name = pendingPhoto
+        pendingPhoto = null
+        if (name != null) {
+            val file = File(scanDir, name)
+            if (!saved || importing) {
+                file.delete()
+            } else {
+                importing = true
+                importScope.launch {
+                    try {
+                        val text = StudyScanReader.read(context, Uri.fromFile(file), pdf = false)
+                        if (text.isBlank()) {
+                            Toast.makeText(context, "No text found. Try brighter light or paste the text.", Toast.LENGTH_LONG).show()
+                        } else {
+                            if (title.isBlank()) title = "Scanned notes"
+                            noteContent = listOf(noteContent, text).filter { it.isNotBlank() }.joinToString("\n\n")
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        Toast.makeText(context, "Couldn’t read this scan. Try a closer photo.", Toast.LENGTH_LONG).show()
+                    } finally {
+                        file.delete()
+                        importing = false
+                    }
+                }
+            }
         }
     }
 
@@ -318,15 +358,26 @@ fun UploadNotesScreen(
             ) {
                 UploadSourceChip("PDF / Documents", Icons.Default.PictureAsPdf, selectedType == "PDF") {
                     selectedType = "PDF"
-                    docPickerLauncher.launch("*/*")
+                    if (!importing && !isProcessing) docPickerLauncher.launch("*/*")
                 }
                 UploadSourceChip("Camera Scan", Icons.Default.CameraAlt, selectedType == "CAMERA") {
                     selectedType = "CAMERA"
-                    cameraLauncher.launch(null)
+                    if (!importing && !isProcessing && pendingPhoto == null) {
+                        try {
+                            scanDir.mkdirs()
+                            val photo = File.createTempFile("page-", ".jpg", scanDir)
+                            pendingPhoto = photo.name
+                            cameraLauncher.launch(FileProvider.getUriForFile(context, context.packageName + ".fileprovider", photo))
+                        } catch (_: Exception) {
+                            pendingPhoto?.let { File(scanDir, it).delete() }
+                            pendingPhoto = null
+                            Toast.makeText(context, "Camera unavailable. Choose Images instead.", Toast.LENGTH_LONG).show()
+                        }
+                    }
                 }
                 UploadSourceChip("Images", Icons.Default.Image, selectedType == "IMAGE") {
                     selectedType = "IMAGE"
-                    docPickerLauncher.launch("image/*")
+                    if (!importing && !isProcessing) docPickerLauncher.launch("image/*")
                 }
                 UploadSourceChip("Text Note", Icons.Default.Description, selectedType == "TEXT") {
                     selectedType = "TEXT"
@@ -340,7 +391,7 @@ fun UploadNotesScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable {
-                        docPickerLauncher.launch("*/*")
+                        if (!importing && !isProcessing) docPickerLauncher.launch("*/*")
                     },
                 backgroundColor = SurfaceDark,
                 borderColor = ElectricBlue.copy(alpha = 0.5f)
@@ -359,14 +410,14 @@ fun UploadNotesScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Tap to Pick Files or Drag & Drop Documents",
+                        text = "Tap to choose files",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = PrimaryText,
                         fontSize = 14.sp
                     )
                     Text(
-                        text = "Import TXT, DOCX body text or PPTX slide text (up to 20,000 characters per file). Paste text for PDFs, images and scans. Removing a file keeps the editable text.",
+                        text = "PDF (up to 12 pages), images, TXT, DOCX or PPTX. Up to 20,000 characters per file. Review scanned text before saving.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = SecondaryText,
                         fontSize = 11.sp
@@ -374,6 +425,10 @@ fun UploadNotesScreen(
                 }
             }
 
+            if (importing) {
+                Text("Reading text on this device…", modifier = Modifier.padding(vertical = 12.dp), color = PrimaryText)
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
             // Multiple Staged Files List
             if (stagedFiles.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(16.dp))
@@ -618,7 +673,7 @@ fun UploadNotesScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Study text is kept in the local database. File parsing, camera OCR, and cloud file storage are not available in this flow.",
+                            text = "Text extraction runs on this device. Generating AI notes may send the edited text to your configured AI provider.",
                             color = SecondaryText.copy(alpha = 0.7f),
                             fontSize = 11.sp
                         )
