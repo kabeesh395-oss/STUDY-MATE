@@ -33,10 +33,16 @@ class StudyRepositoryResetTest {
     @Test fun initializationIsIdempotentAndNeverOverwritesExistingProfile() = runBlocking {
         repository.seedInitialDataIfEmpty()
         assertEquals(UserProfileEntity(), repository.userProfile.first())
+        assertTrue(repository.allUploadedFiles.first().isEmpty())
+        assertTrue(repository.allNotes.first().isEmpty())
+        repository.addSubject(SubjectEntity("s", "Synthetic", "S", "1"))
+        repository.addUnit(UnitEntity("u", "s", 1, "Unit"))
+        repository.saveUploadedFile(UploadedFileEntity("existing", "s", "u", "User.txt", "TXT", "1 B"))
         val customized = UserProfileEntity(name = "Synthetic student", xpPoints = 9)
         repository.updateProfile(customized)
         repository.seedInitialDataIfEmpty()
         assertEquals(customized, repository.userProfile.first())
+        assertEquals(listOf("existing"), repository.allUploadedFiles.first().map { it.id })
     }
 
     @Test fun explicitResetRecreatesEmptyProfileAndClearsStudyRows() = runBlocking {

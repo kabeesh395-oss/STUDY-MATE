@@ -48,41 +48,29 @@ private val studyTabs = listOf(
     StudyTab("HOME", "Home", Icons.Outlined.Home, Icons.Filled.Home),
     StudyTab("QUESTION_BANK", "Library", Icons.Outlined.FolderOpen, Icons.Filled.Folder),
     StudyTab("AI_CHAT", "AI Tutor", Icons.Outlined.ChatBubbleOutline, Icons.Filled.Chat),
-    StudyTab("EXAM_MODE", "Tests", Icons.Outlined.Quiz, Icons.Filled.Quiz),
-    StudyTab("CAREER_HUB", "Career", Icons.Outlined.WorkOutline, Icons.Filled.Work),
-    StudyTab("PROFILE", "Profile", Icons.Outlined.PersonOutline, Icons.Filled.Person)
+    StudyTab("EXAM_MODE", "Tests", Icons.Outlined.Quiz, Icons.Filled.Quiz)
 )
 
-private val studyShortcuts = listOf(
-    StudyShortcut("SEARCH", "Find study material", Icons.Filled.Search),
-    StudyShortcut("UPLOAD", "Import study material", Icons.Filled.Add),
-    StudyShortcut("REVISION", "Revision planner", Icons.Filled.Schedule),
-    StudyShortcut("FLASHCARDS", "Flashcards", Icons.Filled.Style),
-    StudyShortcut("QUIZ", "Practice quiz", Icons.Filled.Quiz),
-    StudyShortcut("ANALYTICS", "Progress analytics", Icons.Filled.BarChart),
-    StudyShortcut("GAMIFICATION", "Achievements", Icons.Filled.EmojiEvents),
-    StudyShortcut("NOTIFICATIONS", "Notifications", Icons.Filled.Notifications),
-    StudyShortcut("SETTINGS", "Settings", Icons.Filled.Settings)
+private val drawerGroups = listOf(
+    "Study" to listOf(
+        StudyShortcut("REVISION", "Revision planner", Icons.Filled.Schedule),
+        StudyShortcut("FLASHCARDS", "Flashcards", Icons.Filled.Style),
+        StudyShortcut("QUIZ", "Practice quiz", Icons.Filled.Quiz)
+    ),
+    "Progress" to listOf(
+        StudyShortcut("ANALYTICS", "Progress analytics", Icons.Filled.BarChart),
+        StudyShortcut("GAMIFICATION", "Achievements", Icons.Filled.EmojiEvents),
+        StudyShortcut("CAREER_HUB", "Career", Icons.Filled.Work)
+    ),
+    "Account" to listOf(
+        StudyShortcut("PROFILE", "Profile & settings", Icons.Filled.Person),
+        StudyShortcut("NOTIFICATIONS", "Notifications", Icons.Filled.Notifications)
+    )
 )
 
-private fun shortcutsFor(route: String): List<StudyShortcut> {
-    val routes = when (route) {
-        "HOME" -> listOf("UPLOAD", "SEARCH", "REVISION")
-        "QUESTION_BANK" -> listOf("SEARCH", "UPLOAD")
-        "AI_CHAT" -> listOf("SEARCH", "FLASHCARDS")
-        "EXAM_MODE" -> listOf("QUIZ", "FLASHCARDS", "REVISION")
-        "CAREER_HUB" -> listOf("ANALYTICS", "REVISION")
-        else -> listOf("SETTINGS", "ANALYTICS", "NOTIFICATIONS")
-    }
-    return routes.mapNotNull { routeName -> studyShortcuts.firstOrNull { it.route == routeName } }
-}
+val studyDockRoutes = studyTabs.map { it.route }.toSet()
 
-val studyDockRoutes = studyTabs.map { it.route }.toSet() + setOf("QUIZ", "FLASHCARDS")
-
-private fun selectedStudyTab(screen: String): String = when (screen) {
-    "QUIZ", "FLASHCARDS" -> "EXAM_MODE"
-    else -> screen
-}
+private fun selectedStudyTab(screen: String): String = screen
 
 /** Horizontal swipes belong only to this dock; scrollable pages, chat input and Android's edges remain untouched. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -102,9 +90,6 @@ fun BottomNavBar(
     val swipeThreshold = with(LocalDensity.current) { 48.dp.toPx() }
     val tabHeight by animateDpAsState(if (compact) 48.dp else 60.dp, tween(180), label = "dockHeight")
     val iconSize by animateDpAsState(if (compact) 20.dp else 23.dp, tween(180), label = "dockIconSize")
-    var openShortcut by remember(currentScreen) { mutableStateOf<String?>(null) }
-    var showMore by remember(currentScreen) { mutableStateOf(false) }
-
     Column(
         modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 3.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -129,21 +114,6 @@ fun BottomNavBar(
                     verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Search, contentDescription = null, tint = desk.ink)
                     Text("Search study material", color = desk.ink, style = MaterialTheme.typography.labelLarge)
-                }
-            }
-            Box {
-                IconButton(onClick = { showMore = true }, modifier = Modifier.size(48.dp).testTag("nav_more_shortcuts")) {
-                    Icon(Icons.Filled.MoreHoriz, contentDescription = "More shortcuts", tint = desk.ink)
-                }
-                DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
-                    studyShortcuts.forEach { shortcut ->
-                        DropdownMenuItem(
-                            text = { Text(shortcut.label) },
-                            leadingIcon = { Icon(shortcut.icon, contentDescription = null) },
-                            modifier = Modifier.testTag("nav_more_${shortcut.route.lowercase()}"),
-                            onClick = { showMore = false; onNavigate(shortcut.route) }
-                        )
-                    }
                 }
             }
         }
@@ -197,12 +167,7 @@ fun BottomNavBar(
                                 .clip(RoundedCornerShape(24.dp))
                                 .testTag("nav_item_${item.route.lowercase()}")
                                 .semantics { selected = isSelected }
-                                .combinedClickable(
-                                    role = Role.Tab,
-                                    onClick = { onNavigate(item.route) },
-                                    onLongClickLabel = "Open ${item.label} shortcuts",
-                                    onLongClick = { openShortcut = item.route }
-                                ).padding(vertical = 2.dp),
+                                .clickable(role = Role.Tab, onClick = { onNavigate(item.route) }).padding(vertical = 2.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
@@ -224,22 +189,9 @@ fun BottomNavBar(
                                 lineHeight = 13.sp,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                                 color = iconColor,
-                                maxLines = 2,
+                                maxLines = 1,
                                 textAlign = TextAlign.Center
                             )
-                        }
-                        DropdownMenu(
-                            expanded = openShortcut == item.route,
-                            onDismissRequest = { openShortcut = null }
-                        ) {
-                            shortcutsFor(item.route).forEach { shortcut ->
-                                DropdownMenuItem(
-                                    text = { Text(shortcut.label) },
-                                    leadingIcon = { Icon(shortcut.icon, contentDescription = null) },
-                                    modifier = Modifier.testTag("nav_shortcut_${shortcut.route.lowercase()}"),
-                                    onClick = { openShortcut = null; onNavigate(shortcut.route) }
-                                )
-                            }
                         }
                     }
                 }
@@ -277,10 +229,10 @@ fun StudyNavigationDrawer(
                     Text("Jump to your workspace", color = desk.secondary,
                         style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(6.dp))
-                    val first = studyShortcuts.filter { it.route in setOf("SEARCH", "REVISION", "UPLOAD") }
-                    val destinations = first + studyTabs.map { StudyShortcut(it.route, it.label, it.inactive) } +
-                        studyShortcuts.filterNot { it in first }
-                    destinations.forEach { item ->
+                    drawerGroups.forEach { (heading, destinations) ->
+                        Text(heading, style = MaterialTheme.typography.labelMedium,
+                            color = desk.secondary, modifier = Modifier.padding(top = 8.dp, start = 12.dp))
+                        destinations.forEach { item ->
                         NavigationDrawerItem(
                             label = { Text(item.label) },
                             selected = currentScreen == item.route,
@@ -288,6 +240,7 @@ fun StudyNavigationDrawer(
                             icon = { Icon(item.icon, contentDescription = null) },
                             modifier = Modifier.testTag("nav_drawer_${item.route.lowercase()}")
                         )
+                        }
                     }
                 }
             }

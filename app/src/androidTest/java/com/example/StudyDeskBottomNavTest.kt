@@ -31,12 +31,12 @@ import org.junit.runner.RunWith
 class StudyDeskBottomNavTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun allSixCompactTabsRetainTouchTargetsAndSelectedSemantics() {
-        val routes = listOf("HOME", "QUESTION_BANK", "AI_CHAT", "EXAM_MODE", "CAREER_HUB", "PROFILE")
+    @Test fun fourPrimaryTabsRetainTouchTargetsAndSelectedSemantics() {
+        val routes = listOf("HOME", "QUESTION_BANK", "AI_CHAT", "EXAM_MODE")
         val route = mutableStateOf("HOME")
         compose.setContent {
             Box(Modifier.width(320.dp)) {
-                BottomNavBar(currentScreen = route.value, onNavigate = { route.value = it })
+                BottomNavBar(currentScreen = route.value, onNavigate = { route.value = it }, compact = true)
             }
         }
         routes.forEach { selected ->
@@ -53,7 +53,7 @@ class StudyDeskBottomNavTest {
         }
     }
 
-    @Test fun swipeAndContextualShortcutsNavigateWithoutLosingTabTargets() {
+    @Test fun swipeAndSearchNavigateWithoutDuplicateShortcuts() {
         val route = mutableStateOf("HOME")
         val compact = mutableStateOf(false)
         compose.setContent {
@@ -69,13 +69,11 @@ class StudyDeskBottomNavTest {
         compose.onNodeWithTag("nav_dock_tabs").performTouchInput { swipeLeft() }
         compose.onNodeWithTag("nav_item_question_bank").assertIsSelected()
 
+        compose.onNodeWithTag("nav_item_career_hub").assertDoesNotExist()
+        compose.onNodeWithTag("nav_item_profile").assertDoesNotExist()
+        compose.onNodeWithTag("nav_more_shortcuts").assertDoesNotExist()
         compose.onNodeWithTag("nav_item_question_bank").performTouchInput { longClick() }
-        compose.onNodeWithTag("nav_shortcut_search").assertIsDisplayed().performClick()
-        compose.runOnIdle { org.junit.Assert.assertEquals("SEARCH", route.value) }
-
-        compose.onNodeWithTag("nav_more_shortcuts").performClick()
-        compose.onNodeWithTag("nav_more_flashcards").assertIsDisplayed().performClick()
-        compose.runOnIdle { org.junit.Assert.assertEquals("FLASHCARDS", route.value) }
+        compose.onNodeWithTag("nav_shortcut_search").assertDoesNotExist()
 
         compose.runOnIdle { compact.value = true }
         compose.onNodeWithTag("study_navigation_compact").assertIsDisplayed()

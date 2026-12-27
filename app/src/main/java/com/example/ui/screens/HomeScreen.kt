@@ -163,9 +163,6 @@ fun HomeScreen(
             label = "studyTitleSize"
         )
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onOpenDrawer, modifier = Modifier.testTag("home_menu_btn")) {
-                Icon(Icons.Default.Menu, contentDescription = "Menu", tint = desk.ink)
-            }
             Row(
                 modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
@@ -177,17 +174,6 @@ fun HomeScreen(
                     color = desk.ink, fontWeight = FontWeight.Black, maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag(if (compactNavigation) "home_title_compact" else "home_title_expanded"))
-            }
-            IconButton(onClick = { viewModel.navigateTo("SEARCH") }, modifier = Modifier.testTag("home_search_btn")) {
-                Icon(Icons.Default.Search, contentDescription = "Search", tint = desk.ink)
-            }
-            IconButton(onClick = { viewModel.navigateTo("PROFILE") }) {
-                Box(
-                    modifier = Modifier.size(38.dp).background(desk.selected, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.Person, contentDescription = "Open profile", tint = desk.ink)
-                }
             }
         }
         LazyColumn(
@@ -205,23 +191,15 @@ fun HomeScreen(
                         color = desk.ink, fontWeight = FontWeight.Black)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "Hi, $displayName. Make one small step today.",
+                            "Hi, $displayName.",
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyLarge,
                             color = desk.secondary
                         )
-                        IconButton(
-                            onClick = { viewModel.toggleThemeMode() },
-                            modifier = Modifier.testTag("theme_toggle_btn")
-                        ) {
-                            Icon(
-                                if (themeMode == "LIGHT") Icons.Default.LightMode else Icons.Default.DarkMode,
-                                contentDescription = "Switch theme", tint = desk.ink
-                            )
-                        }
-                        IconButton(onClick = { viewModel.navigateTo("NOTIFICATIONS") },
-                            modifier = Modifier.testTag("home_notifications_btn")) {
-                            Icon(Icons.Default.Notifications, contentDescription = "Notifications", tint = desk.ink)
+                        IconButton(onClick = { viewModel.toggleThemeMode() },
+                            modifier = Modifier.testTag("theme_toggle_btn")) {
+                            Icon(if (themeMode == "LIGHT") Icons.Default.LightMode else Icons.Default.DarkMode,
+                                contentDescription = "Switch theme", tint = desk.ink)
                         }
                     }
                 }
@@ -231,7 +209,7 @@ fun HomeScreen(
                     val wide = maxWidth >= 330.dp && LocalDensity.current.fontScale <= 1.15f
                     val action: @Composable (Modifier) -> Unit = { actionModifier ->
                         Column(actionModifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Build your study session", style = MaterialTheme.typography.headlineSmall,
+                            Text("Study session", style = MaterialTheme.typography.headlineSmall,
                                 color = desk.ink, fontWeight = FontWeight.Black)
                             Button(
                                 onClick = { viewModel.navigateTo("UPLOAD") },
@@ -296,26 +274,6 @@ fun HomeScreen(
                 }
             }
             item {
-                Column {
-                    Text("Study tools", style = MaterialTheme.typography.titleLarge,
-                        color = desk.ink, fontWeight = FontWeight.Black)
-                    val tools = listOf(
-                        DeskTool("AI Tutor", "Study help and explanations", Icons.Default.Psychology, "AI_CHAT"),
-                        DeskTool("Practice tests", "Check your understanding", Icons.Default.Checklist, "EXAM_MODE"),
-                        DeskTool("Notes", "Find saved study notes", Icons.Default.Book, "SEARCH"),
-                        DeskTool("Questions", "Browse your question bank", Icons.Default.Folder, "QUESTION_BANK"),
-                        DeskTool("Documents", "Add a study document", Icons.Default.Storage, "UPLOAD"),
-                        DeskTool("Flashcards", "Review what you learned", Icons.Default.AutoAwesome, "FLASHCARDS"),
-                        DeskTool("Bookmarks", "Open your revision planner", Icons.Default.Bookmark, "REVISION")
-                    )
-                    tools.forEachIndexed { index, tool ->
-                        StudyDeskToolRow(tool) { viewModel.navigateTo(tool.route) }
-                        if (index < tools.lastIndex) HorizontalDivider(color = desk.divider)
-                    }
-                }
-            }
-
-            item {
                 GlassCard(
                     modifier = Modifier.fillMaxWidth().testTag("home_ben_companion"),
                     cornerRadius = 20.dp,
@@ -340,76 +298,6 @@ fun HomeScreen(
                             Text("Open your daily learning session", style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant)
                         }
-                    }
-                }
-            }
-
-            // Question Paper Bank Feature Banner Card
-            item {
-                GlassCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { viewModel.navigateTo("QUESTION_BANK") }
-                        .testTag("home_question_bank_banner"),
-                    cornerRadius = 24.dp,
-                    backgroundColor = colors.surface,
-                    borderColor = ElectricBlue.copy(alpha = 0.6f)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(ElectricBlue.copy(alpha = 0.15f))
-                                    .border(1.dp, ElectricBlue, RoundedCornerShape(16.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Folder,
-                                    contentDescription = "Question Paper Bank",
-                                    tint = ElectricBlue,
-                                    modifier = Modifier.size(26.dp)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(14.dp))
-
-                            Column {
-                                Text(
-                                    text = "Question Paper Bank",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = colors.onSurface
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-
-                                Text(
-                                    text = "Explore internal, model and semester question papers.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant,
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
-
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Go",
-                            tint = ElectricBlue,
-                            modifier = Modifier
-                                .size(20.dp)
-                                .graphicsLayer { rotationZ = 180f }
-                        )
                     }
                 }
             }
@@ -452,14 +340,6 @@ fun HomeScreen(
                         fontWeight = FontWeight.Bold,
                         color = colors.onSurface
                     )
-                    TextButton(onClick = { viewModel.navigateTo("SEARCH") }) {
-                        Text(
-                            text = "View All",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = ElectricBlue
-                        )
-                    }
                 }
             }
 

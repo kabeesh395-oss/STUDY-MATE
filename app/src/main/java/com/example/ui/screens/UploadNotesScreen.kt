@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -297,7 +298,7 @@ fun UploadNotesScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         onClick = { viewModel.returnFromUpload() },
                         modifier = Modifier
@@ -309,13 +310,13 @@ fun UploadNotesScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "Smart Notes & PDF Upload",
+                            text = "Smart notes",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = PrimaryText
                         )
                         Text(
-                            text = "Text notes • Plain text import • Manual text for other formats",
+                            text = "Import or write notes",
                             style = MaterialTheme.typography.bodyMedium,
                             color = SecondaryText,
                             fontSize = 12.sp
@@ -323,16 +324,6 @@ fun UploadNotesScreen(
                     }
                 }
 
-                // AI Tutor Quick Switch
-                Button(
-                    onClick = { viewModel.navigateTo("AI_CHAT") },
-                    colors = ButtonDefaults.buttonColors(containerColor = CyberPurple),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(Icons.Default.Psychology, contentDescription = "AI Tutor", modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("AI Tutor", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -1050,6 +1041,7 @@ fun UploadSourceChip(
             .clip(RoundedCornerShape(12.dp))
             .background(if (isSelected) ElectricBlue.copy(alpha = 0.2f) else CardDark)
             .border(1.dp, if (isSelected) ElectricBlue else GlassBorder, RoundedCornerShape(12.dp))
+            .heightIn(min = 48.dp)
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center

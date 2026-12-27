@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -38,9 +39,17 @@ class StudyDeskHomeJourneyTest {
         app.waitUntil(5_000) { model.currentScreen.value == "UPLOAD" }
         app.activityRule.scenario.onActivity { model.navigateTo("HOME") }
         val previousTheme = model.themeMode.value
-        app.onNodeWithTag("theme_toggle_btn").assertIsDisplayed().performClick()
+        app.onNodeWithTag("theme_toggle_btn").performClick()
         app.waitUntil(5_000) { model.themeMode.value != previousTheme }
-        app.onNodeWithTag("home_search_btn").assertIsDisplayed().performClick()
+        app.onNodeWithTag("nav_open_drawer").performClick()
+        app.onNodeWithTag("nav_drawer_home").assertDoesNotExist()
+        app.onNodeWithTag("nav_drawer_search").assertDoesNotExist()
+        app.onNodeWithTag("nav_drawer_profile").performScrollTo().performClick()
+        app.waitUntil(5_000) { model.currentScreen.value == "PROFILE" }
+        app.onNodeWithTag("go_settings_btn").performClick()
+        app.waitUntil(5_000) { model.currentScreen.value == "SETTINGS" }
+        app.activityRule.scenario.onActivity { model.navigateTo("HOME") }
+        app.onNodeWithTag("nav_bottom_search").assertIsDisplayed().performClick()
         app.waitUntil(5_000) { model.currentScreen.value == "SEARCH" }
         app.activityRule.scenario.onActivity { model.navigateTo("HOME") }
         app.onNodeWithTag("nav_item_exam_mode").assertIsDisplayed().performClick()
@@ -62,7 +71,7 @@ class StudyDeskHomeJourneyTest {
         app.onNodeWithTag("home_scroll_content").performTouchInput { swipeDown() }
         app.onNodeWithTag("study_navigation_expanded").assertIsDisplayed()
 
-        app.onNodeWithTag("home_menu_btn").performClick()
+        app.onNodeWithTag("nav_open_drawer").performClick()
         app.onNodeWithTag("nav_drawer_revision").assertIsDisplayed()
         saveNavigationScreen("drawer")
         app.onNodeWithTag("nav_drawer_revision").performClick()
