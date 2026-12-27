@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.espresso.Espresso.closeSoftKeyboard
 import com.example.ui.viewmodel.StagedFile
 import androidx.compose.ui.test.performScrollToNode
@@ -185,6 +186,34 @@ class SmartNotesSaveJourneyTest {
             model.uploadDraft.content.value = "Private notes\n\nEdited"
             check(!model.uploadDraft.detach(0))
             assertEquals("Private notes\n\nEdited", model.uploadDraft.content.value)
+        }
+    }
+
+    @Test fun clearAllKeepsAnExtendedFormulaThroughSave() {
+        val context = app.activity.applicationContext
+        lateinit var model: StudyViewModel
+        app.activityRule.scenario.onActivity {
+            model = it.activeDeviceStudyModelForTest()
+            model.navigateTo("UPLOAD")
+            model.uploadDraft.append(StagedFile("intro.txt", "TXT", "1 KB", sampleText = "Heading"))
+            model.uploadDraft.append(StagedFile("physics.txt", "TXT", "1 KB", sampleText = "Force"))
+        }
+        val id = model.uploadDraft.operationId
+        val formula = "Force = mass × acceleration"
+        val editor = app.onNodeWithTag("upload_content_input")
+        editor.performScrollTo().performClick().performTextReplacement("Heading\n\n$formula")
+        closeSoftKeyboard()
+        app.onNodeWithText("Clear All").performScrollTo().performClick()
+        app.waitForIdle()
+        check(model.uploadDraft.files.value.isEmpty())
+        assertEquals(formula, model.uploadDraft.content.value)
+        editor.performScrollTo().assertTextContains(formula)
+        app.onNodeWithTag("process_upload_btn").performScrollTo().performClick()
+        app.waitUntil(30_000) { !model.isProcessingUpload.value && model.currentScreen.value != "UPLOAD" }
+        runBlocking {
+            val dao = AppDatabase.getInstance(context).appDao()
+            assertEquals(formula, dao.getAllNotes().first().single { it.id == "note_$id" }.rawText)
+            assertEquals(formula, dao.getAllUploadedFiles().first().single { it.id == "file_$id" }.extractedText)
         }
     }
 

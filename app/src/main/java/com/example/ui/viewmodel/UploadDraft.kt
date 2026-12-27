@@ -39,10 +39,14 @@ internal class UploadDraft {
         val file = files.value[index]
         val text = content.value
         val start = file.start
-        val intact = start >= 0 && text.startsWith(file.sampleText, start)
         val end = start + file.sampleText.length
-        val from = if (intact && start >= 2 && text.startsWith("\n\n", start - 2)) start - 2 else start
-        val to = if (intact && start == 0 && text.startsWith("\n\n", end)) end + 2 else end
+        // A prefix match alone would delete "Force" from "Force = mass × acceleration".
+        // Only cut a whole block with the same paragraph boundaries append() uses.
+        val intact = start >= 0 && text.startsWith(file.sampleText, start) &&
+            (start == 0 || (start >= 2 && text.startsWith("\n\n", start - 2))) &&
+            (end == text.length || text.startsWith("\n\n", end))
+        val from = if (intact && start > 0) start - 2 else start
+        val to = if (intact && start == 0 && end < text.length) end + 2 else end
         if (intact) content.value = text.removeRange(from, to)
         files.value = files.value.filterIndexed { i, _ -> i != index }.map {
             if (intact && it.start >= to) it.copy(start = it.start - (to - from)) else it
