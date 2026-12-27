@@ -65,6 +65,49 @@ class SmartNotesSaveJourneyTest {
         }
     }
 
+    @Test fun reorderedSlidesKeepTheirOrderThroughPreviewAndSave() {
+        val rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        val bytes = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(bytes).use { zip ->
+            fun part(name: String, xml: String) {
+                zip.putNextEntry(java.util.zip.ZipEntry(name))
+                zip.write(xml.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+            fun slide(text: String) = """<a:p xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:t>$text</a:t></a:p>"""
+            part("ppt/slides/slide1.xml", slide("Conclusion"))
+            part("ppt/slides/slide2.xml", slide("தமிழ் first"))
+            part("ppt/notesSlides/notesSlide1.xml", slide("Private notes"))
+            part("ppt/presentation.xml", """<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="$rel">
+                <p:sldIdLst><p:sldId id="257" r:id="r2"/><p:sldId id="256" r:id="r1"/></p:sldIdLst>
+                </p:presentation>""")
+            part("ppt/_rels/presentation.xml.rels", """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+                <Relationship Id="r1" Type="$rel/slide" Target="slides/slide1.xml"/>
+                <Relationship Id="r2" Type="$rel/slide" Target="slides/slide2.xml"/>
+                </Relationships>""")
+        }
+        val name = "Lesson-" + UUID.randomUUID().toString().take(8) + ".pptx"
+        val text = com.example.data.repository.StudyTextReader.read(name, bytes.toByteArray().inputStream())
+        val expected = "தமிழ் first\nConclusion"
+        assertEquals(expected, text)
+        val context = app.activity.applicationContext
+        lateinit var model: StudyViewModel
+        app.activityRule.scenario.onActivity {
+            model = it.activeDeviceStudyModelForTest()
+            model.navigateTo("UPLOAD")
+            model.uploadDraft.append(StagedFile(name, "PPTX", "1 KB", sampleText = text))
+        }
+        val id = model.uploadDraft.operationId
+        app.onNodeWithTag("upload_content_input").performScrollTo().assertTextContains(expected)
+        app.onNodeWithTag("process_upload_btn").performScrollTo().performClick()
+        app.waitUntil(30_000) { !model.isProcessingUpload.value && model.currentScreen.value != "UPLOAD" }
+        runBlocking {
+            val dao = AppDatabase.getInstance(context).appDao()
+            assertEquals(expected, dao.getAllNotes().first().single { it.id == "note_$id" }.rawText)
+            assertEquals(expected, dao.getAllUploadedFiles().first().single { it.id == "file_$id" }.extractedText)
+        }
+    }
+
     @Test fun searchFindsBodyTextAndOpensTheSavedNoteWithoutASubject() {
         val token = "mitosis" + UUID.randomUUID().toString().take(8)
         val title = "Reading " + UUID.randomUUID().toString().take(6)

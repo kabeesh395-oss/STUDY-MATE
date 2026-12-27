@@ -57,6 +57,47 @@ public class StudyTextReaderTest {
             archive("docProps/core.xml", "unrelated", "word/document.xml", doc)));
     }
 
+    private static final String REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    private static final String ORDER = "<p:presentation xmlns:p='http://schemas.openxmlformats.org/presentationml/2006/main' xmlns:r='" + REL + "'>"
+            + "<p:sldIdLst><p:sldId id='267' r:id='intro'/><p:sldId id='256' r:id='end'/></p:sldIdLst></p:presentation>";
+
+    private static String relationships(String intro) {
+        return "<Relationships xmlns='http://schemas.openxmlformats.org/package/2006/relationships'>"
+                + "<Relationship Id='end' Type='" + REL + "/slide' Target='/ppt/slides/slide1.xml'/>"
+                + "<Relationship Id='intro' Type='" + REL + "/slide' Target='" + intro + "'/>"
+                + "</Relationships>";
+    }
+
+    private static ByteArrayInputStream deck(String rels) throws IOException {
+        return archive("ppt/slides/slide1.xml", slide("Last"),
+                "ppt/slides/slide2.xml", slide("Unlisted"),
+                "ppt/_rels/presentation.xml.rels", rels,
+                "ppt/notesSlides/notesSlide1.xml", slide("Private notes"),
+                "ppt/presentation.xml", ORDER,
+                "ppt/slides/slide10.xml", slide("தமிழ் first"));
+    }
+
+    @Test public void followsPresentationOrderAndSkipsUnlistedSlides() throws Exception {
+        assertEquals("தமிழ் first\nLast", StudyTextReader.read("deck.pptx", deck(relationships("slides/slide10.xml"))));
+    }
+
+    @Test(expected = IOException.class) public void missingReferencedSlideCannotBecomePartialNotes() throws Exception {
+        StudyTextReader.read("deck.pptx", deck(relationships("slides/slide3.xml")));
+    }
+
+    @Test(expected = IOException.class) public void externalSlideCannotReadLocalPart() throws Exception {
+        String external = relationships("slides/slide10.xml").replace("Id='intro'", "Id='intro' TargetMode='External'");
+        StudyTextReader.read("deck.pptx", deck(external));
+    }
+
+    @Test(expected = IOException.class) public void repeatedSlideTargetCannotDuplicateContent() throws Exception {
+        StudyTextReader.read("deck.pptx", deck(relationships("slides/slide1.xml")));
+    }
+
+    @Test(expected = IOException.class) public void rejectsDoctypeInRelationships() throws Exception {
+        StudyTextReader.read("deck.pptx", deck("<!DOCTYPE Relationships>" + relationships("slides/slide10.xml")));
+    }
+
     @Test public void sortsNumericSlidesAndExcludesNotes() throws Exception {
         assertEquals("two\nten", StudyTextReader.read("a.pptx", archive(
             "ppt/slides/slide10.xml", slide("ten"), "ppt/notesSlides/notesSlide2.xml", slide("private"),
