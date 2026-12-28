@@ -77,13 +77,14 @@ class SmartNotesSaveJourneyTest {
         val text = try {
             lesson.eraseColor(android.graphics.Color.WHITE)
             android.graphics.Canvas(lesson).drawText("Database Systems", 50f, 180f, paint)
-            android.graphics.pdf.PdfDocument().use { document ->
+            val document = android.graphics.pdf.PdfDocument()
+            try {
                 val page = document.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(1080, 620, 1).create())
                 page.canvas.drawBitmap(lesson, 0f, 0f, null)
                 page.canvas.drawText("Page 1", 420f, 570f, paint)
                 document.finishPage(page)
                 pdf.outputStream().use { document.writeTo(it) }
-            }
+            } finally { document.close() }
             // Prove this exercises a nonempty text layer, not the ordinary blank-page fallback.
             if (android.os.Build.VERSION.SDK_INT >= 35) {
                 val fd = android.os.ParcelFileDescriptor.open(pdf, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
