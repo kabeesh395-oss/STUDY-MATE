@@ -156,7 +156,7 @@ class SmartNotesSaveJourneyTest {
     @Test fun searchFindsBodyTextAndOpensTheSavedNoteWithoutASubject() {
         val token = "mitosis" + UUID.randomUUID().toString().take(8)
         val title = "Reading " + UUID.randomUUID().toString().take(6)
-        val body = "Cell division and cell growth. ".repeat(16) + token
+        val body = "Cell division and cell growth. ".repeat(16) + token + "\n  stages"
         lateinit var model: StudyViewModel
         app.activityRule.scenario.onActivity {
             model = it.activeDeviceStudyModelForTest()
@@ -178,6 +178,23 @@ class SmartNotesSaveJourneyTest {
         app.onNodeWithText(title).assertIsDisplayed()
         assertEquals(query, model.searchQuery.value)
         assertEquals("SEARCH", model.currentScreen.value)
+
+        // Start from a miss so a stale result from the single-word search cannot pass.
+        val input = app.onNodeWithTag("global_search_input")
+        input.performClick().performTextReplacement("$token unrelated")
+        closeSoftKeyboard()
+        app.waitUntil(10_000) {
+            app.onAllNodesWithText("No matches. Try a shorter phrase.").fetchSemanticsNodes().isNotEmpty()
+        }
+        val wrappedQuery = "${token.uppercase()}   stages"
+        input.performClick().performTextReplacement(wrappedQuery)
+        closeSoftKeyboard()
+        app.waitUntil(10_000) { app.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
+        app.onNodeWithText(title).performClick()
+        app.onNodeWithTag("note_reader").performScrollToNode(hasText(body))
+        app.onNodeWithText(body).assertIsDisplayed()
+        app.onNodeWithText("Close").performClick()
+        input.assertTextContains(wrappedQuery)
     }
 
     @Test fun rotationKeepsTheEditedDraftAndSaveStartsANewOne() {

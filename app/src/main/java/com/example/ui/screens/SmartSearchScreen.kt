@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
@@ -57,6 +58,23 @@ import com.example.ui.components.GlassCard
 import com.example.ui.theme.BgDark
 import com.example.ui.viewmodel.StudyViewModel
 
+// Line wrapping and non-breaking spaces in imports should not break phrase search.
+// Only normalize for comparison. Keep the editor, reader and stored notes verbatim.
+internal class StudySearchPhrase(input: String) {
+    private val phrase = spacing.replace(input, " ").trim()
+    private val multipleWords = ' ' in phrase
+
+    fun matches(text: String): Boolean {
+        if (phrase.isEmpty()) return false
+        if (text.contains(phrase, ignoreCase = true)) return true
+        return multipleWords && spacing.replace(text, " ").contains(phrase, ignoreCase = true)
+    }
+
+    private companion object {
+        val spacing = Regex("""[\s\p{Z}]+""")
+    }
+}
+
 @Composable
 fun SmartSearchScreen(
     viewModel: StudyViewModel,
@@ -67,20 +85,20 @@ fun SmartSearchScreen(
     val notes by viewModel.notes.collectAsState()
 
     val desk = studyDeskColors(MaterialTheme.colorScheme.background == BgDark)
-    val query = searchQuery.trim()
+    val query = remember(searchQuery) { StudySearchPhrase(searchQuery) }
     val focus = LocalFocusManager.current
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     val filteredSubjects = subjects.filter {
-        query.isNotEmpty() && (it.name.contains(query, true) || it.code.contains(query, true))
+        query.matches(it.name) || query.matches(it.code)
     }
     // Avoid scanning large imports on the UI thread or displaying the previous query's results.
     val matches by key(query, notes) {
         produceState<List<StudyNoteEntity>?>(null) {
-            value = if (query.isBlank()) emptyList() else withContext(Dispatchers.Default) {
+            value = if (searchQuery.isBlank()) emptyList() else withContext(Dispatchers.Default) {
                 notes.filter {
                     ensureActive()
-                    it.title.contains(query, true) || it.summary50Words.contains(query, true) ||
-                        it.rawText.contains(query, true) || it.detailedExplanation.contains(query, true)
+                    query.matches(it.title) || query.matches(it.summary50Words) ||
+                        query.matches(it.rawText) || query.matches(it.detailedExplanation)
                 }
             }
         }
