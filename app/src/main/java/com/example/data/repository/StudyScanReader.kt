@@ -23,6 +23,10 @@ internal object StudyScanReader {
     private const val MAX_BYTES = 16 * 1024 * 1024
     private const val MAX_TEXT = 20_000
     private const val MAX_PAGES = 12
+    // A scan can have a selectable footer even when the entire lesson is an image.
+    private val pageNumberOnly = Regex(
+        """(?:page\s*)?[0-9]{1,4}(?:\s*(?:/|of)\s*[0-9]{1,4})?""", RegexOption.IGNORE_CASE
+    )
 
     suspend fun read(context: Context, uri: Uri, pdf: Boolean): String = withContext(Dispatchers.IO) {
         val file = File.createTempFile("study-read-", if (pdf) ".pdf" else ".img", context.cacheDir)
@@ -88,7 +92,7 @@ internal object StudyScanReader {
                         val native = if (Build.VERSION.SDK_INT >= 35) {
                             page.textContents.joinToString("\n") { it.text }.trim()
                         } else ""
-                        val text = native.ifBlank {
+                        val text = if (native.isBlank() || pageNumberOnly.matches(native)) {
                             require(page.width > 0 && page.height > 0)
                             val scale = 1900f / maxOf(page.width, page.height)
                             val bitmap = Bitmap.createBitmap(
@@ -97,8 +101,13 @@ internal object StudyScanReader {
                             )
                             bitmap.eraseColor(Color.WHITE)
                             page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                            recognize(bitmap, 0)
-                        }
+                            // Use one representation per page. Keep exact native numbering
+                            // when recognition found nothing beyond the footer.
+                            val scanned = recognize(bitmap, 0).trim()
+                            if (native.isNotEmpty() && (scanned.isEmpty() || pageNumberOnly.matches(scanned))) {
+                                native
+                            } else scanned
+                        } else native
                         if (text.isNotBlank()) {
                             if (output.isNotEmpty()) output.append("\n\n")
                             require(output.length + text.length <= MAX_TEXT)

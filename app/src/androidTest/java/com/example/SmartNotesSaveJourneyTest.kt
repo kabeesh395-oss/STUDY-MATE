@@ -66,6 +66,44 @@ class SmartNotesSaveJourneyTest {
         }
     }
 
+    @Test fun scannedLessonWithSelectablePageNumberSurvivesPreviewAndSave() {
+        val context = app.activity.applicationContext
+        val pdf = java.io.File.createTempFile("lesson-", ".pdf", context.cacheDir)
+        val lesson = android.graphics.Bitmap.createBitmap(1080, 450, android.graphics.Bitmap.Config.ARGB_8888)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 68f
+            color = android.graphics.Color.BLACK
+        }
+        val text = try {
+            lesson.eraseColor(android.graphics.Color.WHITE)
+            android.graphics.Canvas(lesson).drawText("Database Systems", 50f, 180f, paint)
+            android.graphics.pdf.PdfDocument().use { document ->
+                val page = document.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(1080, 620, 1).create())
+                page.canvas.drawBitmap(lesson, 0f, 0f, null)
+                page.canvas.drawText("Page 1", 420f, 570f, paint)
+                document.finishPage(page)
+                pdf.outputStream().use { document.writeTo(it) }
+            }
+            // Prove this exercises a nonempty text layer, not the ordinary blank-page fallback.
+            if (android.os.Build.VERSION.SDK_INT >= 35) {
+                val fd = android.os.ParcelFileDescriptor.open(pdf, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+                android.graphics.pdf.PdfRenderer(fd).use { renderer ->
+                    renderer.openPage(0).use { page ->
+                        assertEquals("Page1", page.textContents.joinToString("") { it.text }.filterNot { it.isWhitespace() })
+                    }
+                }
+            }
+            runBlocking {
+                com.example.data.repository.StudyScanReader.read(context, android.net.Uri.fromFile(pdf), pdf = true)
+            }
+        } finally {
+            lesson.recycle()
+            pdf.delete()
+        }
+        check(text.contains("Database", ignoreCase = true))
+        verifyPreviewAndSave(StagedFile(pdf.name, "PDF", "1 KB", sampleText = text))
+    }
+
     @Test fun reorderedSlidesKeepTheirOrderThroughPreviewAndSave() {
         val rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
         val bytes = java.io.ByteArrayOutputStream()
@@ -91,12 +129,17 @@ class SmartNotesSaveJourneyTest {
         val text = com.example.data.repository.StudyTextReader.read(name, bytes.toByteArray().inputStream())
         val expected = "தமிழ் first\nConclusion"
         assertEquals(expected, text)
+        verifyPreviewAndSave(StagedFile(name, "PPTX", "1 KB", sampleText = text))
+    }
+
+    private fun verifyPreviewAndSave(file: StagedFile) {
+        val expected = file.sampleText
         val context = app.activity.applicationContext
         lateinit var model: StudyViewModel
         app.activityRule.scenario.onActivity {
             model = it.activeDeviceStudyModelForTest()
             model.navigateTo("UPLOAD")
-            model.uploadDraft.append(StagedFile(name, "PPTX", "1 KB", sampleText = text))
+            model.uploadDraft.append(file)
         }
         val id = model.uploadDraft.operationId
         app.onNodeWithTag("upload_content_input").performScrollTo().assertTextContains(expected)
