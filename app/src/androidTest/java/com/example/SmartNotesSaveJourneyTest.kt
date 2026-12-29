@@ -348,8 +348,10 @@ class SmartNotesSaveJourneyTest {
         app.onNodeWithTag("nav_bottom_search").performClick()
         app.onNodeWithTag("global_search_input").performClick().performTextReplacement(title)
         closeSoftKeyboard()
-        app.waitUntil(10_000) { app.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
-        app.onNodeWithText(title).performClick()
+        // The search field also contains the title; target the result card, not the editor.
+        val result = hasText(title) and hasText("Real study text $suffix")
+        app.waitUntil(10_000) { app.onAllNodes(result).fetchSemanticsNodes().isNotEmpty() }
+        app.onNode(result).performClick()
         app.onNodeWithTag("note_reader").assertIsDisplayed()
         app.onNodeWithTag("note_reader").performScrollToNode(hasText("Real study text $suffix"))
         app.onNodeWithText("Real study text $suffix").assertIsDisplayed()
