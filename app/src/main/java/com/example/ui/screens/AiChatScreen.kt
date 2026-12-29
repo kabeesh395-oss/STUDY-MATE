@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import android.Manifest
 import android.app.Activity
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.speech.RecognizerIntent
@@ -28,6 +27,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -64,6 +64,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +76,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -96,6 +98,7 @@ import com.example.ui.theme.SecondaryText
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.SurfaceDark
 import com.example.ui.viewmodel.StudyViewModel
+import com.example.ui.viewmodel.MAX_CHAT_ATTACHMENT_CHARS
 
 @Composable
 fun AiChatScreen(
@@ -105,7 +108,7 @@ fun AiChatScreen(
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
 
-    var inputText by remember { mutableStateOf("") }
+    var inputText by rememberSaveable { mutableStateOf("") }
     var useOnlyNotes by remember { mutableStateOf(false) }
 
     // Explanation Mode: BEGINNER, COLLEGE, EXAM, VIVA
@@ -117,18 +120,17 @@ fun AiChatScreen(
     // Output Generation Type
     var selectedFormat by remember { mutableStateOf<String?>(null) }
 
-    // Attachments
-    var attachedPdf by remember { mutableStateOf<String?>(null) }
-    var attachedImage by remember { mutableStateOf<String?>(null) }
+    // Only real, readable documents enter the owner-bound draft.
+    val attachments by viewModel.chatAttachments.collectAsState()
+    val readingAttachment by viewModel.readingChatAttachment.collectAsState()
+    val attachmentError by viewModel.chatAttachmentError.collectAsState()
 
     // Activity Launchers for PDF and Image picking from device storage/album
     val pdfPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: android.net.Uri? ->
         if (uri != null) {
-            val name = getFileNameFromUri(context, uri) ?: "Attached_Document.pdf"
-            attachedPdf = name
-            Toast.makeText(context, "Attached document: $name", Toast.LENGTH_SHORT).show()
+            viewModel.attachChatDocument(uri, pdf = true)
         }
     }
 
@@ -136,9 +138,7 @@ fun AiChatScreen(
         contract = ActivityResultContracts.GetContent()
     ) { uri: android.net.Uri? ->
         if (uri != null) {
-            val name = getFileNameFromUri(context, uri) ?: "Attached_Photo.jpg"
-            attachedImage = name
-            Toast.makeText(context, "Attached photo from album: $name", Toast.LENGTH_SHORT).show()
+            viewModel.attachChatDocument(uri, pdf = false)
         }
     }
 
@@ -546,7 +546,7 @@ fun AiChatScreen(
             }
 
             // 5. Active Attachment Chips Bar & Voice Status
-            if (isListening || attachedPdf != null || attachedImage != null) {
+            if (isListening || attachments.isNotEmpty() || readingAttachment || attachmentError != null) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -573,26 +573,36 @@ fun AiChatScreen(
                         }
                     }
 
-                    if (attachedPdf != null || attachedImage != null) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            attachedPdf?.let { pdfName ->
-                                AttachmentBadge(
-                                    icon = Icons.Default.PictureAsPdf,
-                                    label = pdfName,
-                                    onRemove = { attachedPdf = null }
-                                )
+                    if (readingAttachment) {
+                        Text("Reading document text on this device…", color = PrimaryText,
+                            modifier = Modifier.testTag("chat_attachment_reading"))
+                    }
+                    attachmentError?.let { error ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(error, modifier = Modifier.weight(1f).testTag("chat_attachment_error"),
+                                style = MaterialTheme.typography.bodySmall, color = PrimaryText)
+                            IconButton(onClick = viewModel::dismissChatAttachmentError) {
+                                Icon(Icons.Default.Clear, contentDescription = "Dismiss attachment error", tint = SecondaryText)
                             }
-
-                            attachedImage?.let { imgName ->
+                        }
+                    }
+                    if (attachments.isNotEmpty()) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            items(attachments, key = { it.pdf }) { file ->
                                 AttachmentBadge(
-                                    icon = Icons.Default.Image,
-                                    label = imgName,
-                                    onRemove = { attachedImage = null }
+                                    icon = if (file.pdf) Icons.Default.PictureAsPdf else Icons.Default.Image,
+                                    label = file.name,
+                                    onRemove = { viewModel.removeChatAttachment(file.pdf) }
                                 )
                             }
                         }
+                        Text(
+                            "Extracted text only. Send uses up to $MAX_CHAT_ATTACHMENT_CHARS characters per file and may share them with your configured AI provider.",
+                            style = MaterialTheme.typography.bodySmall, color = SecondaryText
+                        )
                     }
                 }
             }
@@ -609,18 +619,18 @@ fun AiChatScreen(
                 IconButton(
                     onClick = {
                         try {
-                            pdfPickerLauncher.launch("*/*")
-                        } catch (e: Exception) {
-                            attachedPdf = "Attached_Document.pdf"
-                            Toast.makeText(context, "Attached PDF document", Toast.LENGTH_SHORT).show()
+                            pdfPickerLauncher.launch("application/pdf")
+                        } catch (_: Exception) {
+                            Toast.makeText(context, "No PDF picker available. Import or paste the text instead.", Toast.LENGTH_LONG).show()
                         }
                     },
-                    modifier = Modifier.size(38.dp)
+                    enabled = !readingAttachment && !isThinking,
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.PictureAsPdf,
                         contentDescription = "Attach PDF",
-                        tint = if (attachedPdf != null) ElectricBlue else SecondaryText,
+                        tint = if (attachments.any { it.pdf }) ElectricBlue else SecondaryText,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -630,17 +640,17 @@ fun AiChatScreen(
                     onClick = {
                         try {
                             imagePickerLauncher.launch("image/*")
-                        } catch (e: Exception) {
-                            attachedImage = "Album_Photo.jpg"
-                            Toast.makeText(context, "Attached photo from album", Toast.LENGTH_SHORT).show()
+                        } catch (_: Exception) {
+                            Toast.makeText(context, "No photo picker available. Import or paste the text instead.", Toast.LENGTH_LONG).show()
                         }
                     },
-                    modifier = Modifier.size(38.dp)
+                    enabled = !readingAttachment && !isThinking,
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Image,
                         contentDescription = "Attach Image",
-                        tint = if (attachedImage != null) ElectricBlue else SecondaryText,
+                        tint = if (attachments.any { !it.pdf }) ElectricBlue else SecondaryText,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -676,25 +686,20 @@ fun AiChatScreen(
 
                 IconButton(
                     onClick = {
-                        if (inputText.isNotBlank() || attachedPdf != null || attachedImage != null) {
-                            viewModel.sendChatMessage(
+                        if (viewModel.sendChatMessage(
                                 userPrompt = inputText,
                                 useOnlyNotes = useOnlyNotes,
                                 modeOverride = selectedMode,
                                 language = selectedLanguage,
-                                outputFormat = selectedFormat,
-                                attachedPdfName = attachedPdf,
-                                attachedImageName = attachedImage
-                            )
-                            inputText = ""
-                            attachedPdf = null
-                            attachedImage = null
-                        }
+                                outputFormat = selectedFormat
+                            )) inputText = ""
                     },
+                    enabled = !isThinking && !readingAttachment && attachmentError == null &&
+                        (inputText.isNotBlank() || attachments.isNotEmpty()),
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(ElectricBlue)
-                        .size(46.dp)
+                        .size(48.dp)
                         .testTag("send_chat_btn")
                 ) {
                     Icon(Icons.Default.Send, contentDescription = "Send", tint = PrimaryText)
@@ -745,16 +750,13 @@ fun AttachmentBadge(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, tint = ElectricBlue, modifier = Modifier.size(14.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp, color = PrimaryText)
-            Spacer(modifier = Modifier.width(6.dp))
-            Icon(
-                imageVector = Icons.Default.Clear,
-                contentDescription = "Remove",
-                tint = SecondaryText,
-                modifier = Modifier
-                    .size(14.dp)
-                    .clickable { onRemove() }
-            )
+            Text(label, modifier = Modifier.widthIn(max = 180.dp),
+                style = MaterialTheme.typography.labelMedium, color = PrimaryText,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            IconButton(onClick = onRemove, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Default.Clear, contentDescription = "Remove $label", tint = SecondaryText,
+                    modifier = Modifier.size(18.dp))
+            }
         }
     }
 }
@@ -849,24 +851,3 @@ fun ChatMessageBubble(
     }
 }
 
-private fun getFileNameFromUri(context: Context, uri: android.net.Uri): String? {
-    var fileName: String? = null
-    if (uri.scheme == "content") {
-        try {
-            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                    if (nameIndex != -1) {
-                        fileName = cursor.getString(nameIndex)
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-    }
-    if (fileName == null) {
-        fileName = uri.path?.substringAfterLast('/')
-    }
-    return fileName
-}

@@ -6,12 +6,20 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.espresso.Espresso.closeSoftKeyboard
 import com.example.ui.viewmodel.StagedFile
+import com.example.ui.viewmodel.buildChatDocumentContext
+import com.example.data.remote.OpenRouterFreeClient
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsDisplayed
@@ -63,6 +71,82 @@ class SmartNotesSaveJourneyTest {
         } finally {
             pdf.delete()
             image.delete()
+        }
+    }
+
+    @Test fun chatAttachmentsReadActualDocumentsAndRejectUnreadablePdf() {
+        val context = app.activity.applicationContext
+        val pdf = java.io.File.createTempFile("tutor-", ".pdf", context.cacheDir)
+        val photo = java.io.File.createTempFile("tutor-", ".png", context.cacheDir)
+        val corrupt = java.io.File.createTempFile("corrupt-", ".pdf", context.cacheDir)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 68f
+            color = android.graphics.Color.BLACK
+        }
+        lateinit var model: StudyViewModel
+        try {
+            val document = android.graphics.pdf.PdfDocument()
+            try {
+                val page = document.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(1050, 500, 1).create())
+                page.canvas.drawText("Capacitor energy", 50f, 160f, paint)
+                document.finishPage(page)
+                pdf.outputStream().use { document.writeTo(it) }
+            } finally { document.close() }
+            val image = android.graphics.Bitmap.createBitmap(1080, 450, android.graphics.Bitmap.Config.ARGB_8888)
+            image.eraseColor(android.graphics.Color.WHITE)
+            android.graphics.Canvas(image).drawText("Database Systems", 50f, 180f, paint)
+            photo.outputStream().use { check(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+            image.recycle()
+            corrupt.writeText("not a PDF")
+            app.activityRule.scenario.onActivity {
+                model = it.activeDeviceStudyModelForTest()
+                check(!OpenRouterFreeClient.hasValidApiKey())
+                model.navigateTo("AI_CHAT")
+                model.attachChatDocument(android.net.Uri.fromFile(pdf), pdf = true)
+            }
+            app.waitUntil(20_000) { !model.readingChatAttachment.value && model.chatAttachments.value.size == 1 }
+            app.onNodeWithText(pdf.name).assertIsDisplayed()
+            app.onNodeWithContentDescription("Remove ${pdf.name}").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+            app.activityRule.scenario.onActivity { model.attachChatDocument(android.net.Uri.fromFile(photo), pdf = false) }
+            app.waitUntil(20_000) { !model.readingChatAttachment.value && model.chatAttachments.value.size == 2 }
+
+            // Exercise the production request-context builder on text from real device readers.
+            val sources = buildChatDocumentContext(model.chatAttachments.value, (1..5).map { "Old unrelated note $it" })
+            check(sources.contains("Capacitor energy", ignoreCase = true))
+            check(sources.contains("Database Systems", ignoreCase = true))
+            check(sources.indexOf(pdf.name) < sources.indexOf("Old unrelated note 1"))
+            check(!sources.contains("Old unrelated note 3"))
+
+            app.onNodeWithTag("chat_input_field").performClick().performTextInput("Summarize")
+            closeSoftKeyboard()
+            app.activityRule.scenario.recreate()
+            app.onNodeWithTag("chat_input_field").assertTextContains("Summarize")
+            check(model.chatAttachments.value.size == 2)
+            app.activityRule.scenario.onActivity { model.attachChatDocument(android.net.Uri.fromFile(corrupt), pdf = true) }
+            app.waitUntil(20_000) { !model.readingChatAttachment.value && model.chatAttachmentError.value != null }
+            app.onNodeWithTag("chat_attachment_error").assertIsDisplayed()
+            app.onNodeWithText(corrupt.name).assertDoesNotExist()
+            app.onNodeWithTag("send_chat_btn").assertIsNotEnabled()
+            check(model.chatAttachments.value.single().name == photo.name)
+            app.onNodeWithContentDescription("Dismiss attachment error").performClick()
+            app.onNodeWithTag("send_chat_btn").assertIsEnabled()
+
+            // No API key or paid call. Verify the actual UI submission records the chosen file,
+            // returns an honest offline status and consumes the composer attachment.
+            app.onNodeWithTag("send_chat_btn").performClick()
+            app.waitUntil(20_000) {
+                !model.isAiThinking.value && model.chatMessages.value.any {
+                    it.sender == "SYSTEM" && it.message.startsWith("Unable to connect to the AI model")
+                } && model.chatMessages.value.any {
+                    it.sender == "USER" && it.message.contains("[Attached Photo: ${photo.name}] Summarize")
+                }
+            }
+            check(model.chatAttachments.value.isEmpty())
+            app.onNodeWithText(photo.name).assertDoesNotExist()
+        } finally {
+            pdf.delete()
+            photo.delete()
+            corrupt.delete()
         }
     }
 
