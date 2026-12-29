@@ -212,7 +212,7 @@ fun HomeScreen(
                             Text("Study session", style = MaterialTheme.typography.headlineSmall,
                                 color = desk.ink, fontWeight = FontWeight.Black)
                             Button(
-                                onClick = { viewModel.navigateTo("UPLOAD") },
+                                onClick = { viewModel.openUpload() },
                                 colors = ButtonDefaults.buttonColors(containerColor = desk.accent, contentColor = desk.onAccent),
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("home_import_notes_cta"),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp)

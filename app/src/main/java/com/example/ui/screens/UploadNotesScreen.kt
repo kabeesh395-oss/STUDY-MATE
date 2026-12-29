@@ -136,14 +136,13 @@ fun UploadNotesScreen(
     val isProcessing by viewModel.isProcessingUpload.collectAsState()
     val progressText by viewModel.uploadProgressText.collectAsState()
     val saveError by viewModel.uploadSaveError.collectAsState()
-    val selectedSubject by viewModel.selectedSubject.collectAsState()
-    val selectedUnit by viewModel.selectedUnit.collectAsState()
-    val subjects by viewModel.subjects.collectAsState()
     val uploadedFiles by viewModel.uploadedFiles.collectAsState()
     val selectedNote by viewModel.selectedNote.collectAsState()
 
-    val defaultSubjectId = selectedSubject?.id ?: (subjects.firstOrNull()?.id ?: "ai")
-    val defaultUnitId = selectedUnit?.id ?: "ai_u1"
+    // General notes use the existing unassigned IDs and remain discoverable in Search.
+    val destination = draft.subject?.let { subject ->
+        "${subject.name} · ${draft.unit?.title ?: "No unit"}"
+    } ?: "General notes (find in Search)"
 
     // Staged files list for multiple uploads
     val stagedFiles by draft.files
@@ -326,6 +325,14 @@ fun UploadNotesScreen(
 
             }
 
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = "Save to: $destination",
+                color = PrimaryText,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.fillMaxWidth().testTag("upload_destination")
+            )
             Spacer(modifier = Modifier.height(16.dp))
 
             // Upload Type Selectors & Source Pickers
@@ -588,8 +595,8 @@ fun UploadNotesScreen(
                         viewModel.processUpload(
                             title = finalTitle,
                             rawContent = finalContent,
-                            subjectId = defaultSubjectId,
-                            unitId = defaultUnitId,
+                            subjectId = draft.subject?.id ?: "ai",
+                            unitId = draft.unit?.id ?: "ai_u1",
                             operationId = saveOperationId,
                             fileType = "TXT",
                             fileName = "$finalTitle.txt",
@@ -598,7 +605,7 @@ fun UploadNotesScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
+                        .heightIn(min = 50.dp)
                         .testTag("process_upload_btn"),
                     colors = ButtonDefaults.buttonColors(containerColor = ElectricBlue),
                     shape = RoundedCornerShape(14.dp)

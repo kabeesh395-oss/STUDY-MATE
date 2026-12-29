@@ -2,6 +2,8 @@ package com.example.ui.viewmodel
 
 import android.net.Uri
 import androidx.compose.runtime.mutableStateOf
+import com.example.data.local.entities.SubjectEntity
+import com.example.data.local.entities.UnitEntity
 import kotlinx.coroutines.Job
 import java.util.UUID
 
@@ -16,7 +18,10 @@ data class StagedFile(
 
 // Keep the text, file list and idempotency key together. Large scans must never enter
 // the Activity saved-state Bundle. This state lives for one visit to the editor.
-internal class UploadDraft {
+internal class UploadDraft(
+    val subject: SubjectEntity? = null,
+    val unit: UnitEntity? = null
+) {
     val operationId = UUID.randomUUID().toString()
     val title = mutableStateOf("")
     val content = mutableStateOf("")

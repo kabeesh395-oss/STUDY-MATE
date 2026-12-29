@@ -107,7 +107,7 @@ fun SubjectDetailScreen(
             .background(BgDark)
     ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().testTag("subject_detail_list"),
             contentPadding = PaddingValues(bottom = 90.dp)
         ) {
             // Hero Header
@@ -155,7 +155,8 @@ fun SubjectDetailScreen(
                         }
 
                         Button(
-                            onClick = { viewModel.navigateTo("UPLOAD") },
+                            onClick = { viewModel.openUpload(sub) },
+                            modifier = Modifier.testTag("subject_upload_notes"),
                             colors = ButtonDefaults.buttonColors(containerColor = ElectricBlue),
                             shape = RoundedCornerShape(12.dp)
                         ) {
@@ -233,7 +234,7 @@ fun SubjectDetailScreen(
                     onActionClick = { action ->
                         viewModel.selectUnit(unit)
                         when (action) {
-                            "UPLOAD" -> viewModel.navigateTo("UPLOAD")
+                            "UPLOAD" -> viewModel.openUpload(sub, unit)
                             "AI_SUMMARY" -> viewModel.navigateTo("AI_CHAT")
                             "EXAM" -> viewModel.navigateTo("EXAM_MODE")
                             "QUIZ" -> viewModel.navigateTo("QUIZ")

@@ -227,6 +227,13 @@ class StudyViewModel(application: Application, private val cloudOwnerUid: String
     private val dockRoots = setOf("HOME", "QUESTION_BANK", "CAREER_HUB", "AI_CHAT", "EXAM_MODE", "PROFILE")
     private val secondaryOrigins = mutableMapOf<String, String>()
 
+    // Capture the destination when the editor opens, not from a previous study session.
+    fun openUpload(subject: SubjectEntity? = null, unit: UnitEntity? = null) {
+        if (_currentScreen.value == "UPLOAD") return
+        uploadDraft = UploadDraft(subject, unit?.takeIf { it.subjectId == subject?.id })
+        navigateTo("UPLOAD")
+    }
+
     fun navigateTo(screen: String) {
         val previous = _currentScreen.value
         if (previous == screen) return
@@ -260,8 +267,7 @@ class StudyViewModel(application: Application, private val cloudOwnerUid: String
 
     fun returnFromUpload(operationId: String? = null) {
         if (_currentScreen.value == "UPLOAD" && (operationId == null || uploadDraft.operationId == operationId)) {
-            discardUploadDraft()
-            _currentScreen.value = if (_selectedSubject.value == null) "HOME" else "SUBJECT_DETAIL"
+            navigateBack()
         }
     }
 

@@ -17,14 +17,18 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.espresso.Espresso.closeSoftKeyboard
+import androidx.test.espresso.Espresso.pressBack
 import com.example.ui.viewmodel.StagedFile
 import com.example.ui.viewmodel.buildChatDocumentContext
 import com.example.data.remote.OpenRouterFreeClient
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.room.withTransaction
 import com.example.data.local.entities.ChatMessageEntity
+import com.example.data.local.entities.SubjectEntity
+import com.example.data.local.entities.UnitEntity
 import kotlinx.coroutines.flow.first
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.data.local.AppDatabase
@@ -279,6 +283,76 @@ class SmartNotesSaveJourneyTest {
         app.onNodeWithText(body).assertIsDisplayed()
         app.onNodeWithText("Close").performClick()
         input.assertTextContains(wrappedQuery)
+    }
+
+    @Test fun importDestinationFollowsTheEntryPointInsteadOfTheLastVisitedUnit() {
+        val suffix = UUID.randomUUID().toString().take(8)
+        val subject = SubjectEntity("qa-sub-$suffix", "QA subject $suffix", "QA", "Semester 2", displayOrder = -1)
+        val unit = UnitEntity("qa-unit-$suffix", subject.id, 1, "QA unit")
+        val context = app.activity.applicationContext
+        val dao = AppDatabase.getInstance(context).appDao()
+        runBlocking {
+            dao.insertSubject(subject)
+            dao.insertUnit(unit)
+        }
+        lateinit var model: StudyViewModel
+        app.activityRule.scenario.onActivity {
+            model = it.activeDeviceStudyModelForTest()
+            check(!OpenRouterFreeClient.hasValidApiKey())
+            model.navigateTo("HOME")
+        }
+        app.waitUntil(15_000) { model.subjects.value.any { it.id == subject.id } }
+
+        fun save(title: String, expectedSubject: String, expectedUnit: String, returnScreen: String) {
+            val id = model.uploadDraft.operationId
+            app.onNodeWithTag("upload_title_input").performScrollTo().performClick().performTextInput(title)
+            app.onNodeWithTag("upload_content_input").performScrollTo().performClick().performTextInput("Real study text $suffix")
+            closeSoftKeyboard()
+            app.onNodeWithTag("process_upload_btn").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+            app.waitUntil(30_000) { !model.isProcessingUpload.value && model.currentScreen.value == returnScreen }
+            runBlocking {
+                val note = dao.getAllNotes().first().single { it.id == "note_$id" }
+                val file = dao.getAllUploadedFiles().first().single { it.id == "file_$id" }
+                assertEquals(expectedSubject, note.subjectId)
+                assertEquals(expectedUnit, note.unitId)
+                assertEquals(expectedSubject, file.subjectId)
+                assertEquals(expectedUnit, file.unitId)
+            }
+        }
+
+        val card = "subject_card_${subject.id}"
+        app.onNodeWithTag("home_scroll_content").performScrollToNode(hasTestTag(card))
+        app.onNodeWithTag(card).performClick()
+        app.waitUntil(15_000) { model.unitsForSelectedSubject.value.any { it.id == unit.id } }
+        app.onNodeWithTag("subject_detail_list").performScrollToNode(hasTestTag("unit_card_1"))
+        app.onNodeWithContentDescription("Upload Notes").performClick()
+        app.onNodeWithTag("upload_destination").assertTextContains("Save to: ${subject.name} · ${unit.title}")
+        app.activityRule.scenario.recreate()
+        app.onNodeWithTag("upload_destination").assertTextContains("Save to: ${subject.name} · ${unit.title}")
+        save("Unit notes $suffix", subject.id, unit.id, "SUBJECT_DETAIL")
+
+        // Subject-level import deliberately does not inherit the previous unit.
+        app.onNodeWithTag("subject_detail_list").performScrollToNode(hasTestTag("subject_upload_notes"))
+        app.onNodeWithTag("subject_upload_notes").performClick()
+        app.onNodeWithTag("upload_destination").assertTextContains("Save to: ${subject.name} · No unit")
+        save("Subject notes $suffix", subject.id, "ai_u1", "SUBJECT_DETAIL")
+
+        pressBack()
+        app.waitUntil(10_000) { model.currentScreen.value == "HOME" }
+        app.onNodeWithTag("home_scroll_content").performScrollToNode(hasTestTag("home_import_notes_cta"))
+        app.onNodeWithTag("home_import_notes_cta").performClick()
+        app.onNodeWithTag("upload_destination").assertTextContains("Save to: General notes (find in Search)")
+        val title = "General notes $suffix"
+        save(title, "ai", "ai_u1", "HOME")
+
+        app.onNodeWithTag("nav_bottom_search").performClick()
+        app.onNodeWithTag("global_search_input").performClick().performTextReplacement(title)
+        closeSoftKeyboard()
+        app.waitUntil(10_000) { app.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
+        app.onNodeWithText(title).performClick()
+        app.onNodeWithTag("note_reader").assertIsDisplayed()
+        app.onNodeWithTag("note_reader").performScrollToNode(hasText("Real study text $suffix"))
+        app.onNodeWithText("Real study text $suffix").assertIsDisplayed()
     }
 
     @Test fun rotationKeepsTheEditedDraftAndSaveStartsANewOne() {
