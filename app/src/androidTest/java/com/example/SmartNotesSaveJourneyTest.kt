@@ -24,6 +24,7 @@ import com.example.data.remote.OpenRouterFreeClient
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.room.withTransaction
 import com.example.data.local.entities.ChatMessageEntity
@@ -354,7 +355,7 @@ class SmartNotesSaveJourneyTest {
         app.onNode(result).performClick()
         app.onNodeWithTag("note_reader").assertIsDisplayed()
         app.onNodeWithTag("note_reader").performScrollToNode(hasText("Real study text $suffix"))
-        app.onNodeWithText("Real study text $suffix").assertIsDisplayed()
+        app.onNode(hasText("Real study text $suffix") and hasAnyAncestor(hasTestTag("note_reader"))).assertIsDisplayed()
     }
 
     @Test fun rotationKeepsTheEditedDraftAndSaveStartsANewOne() {
