@@ -20,6 +20,7 @@ import com.example.data.local.entities.UploadedFileEntity
 import com.example.data.local.entities.UserProfileEntity
 import com.example.data.repository.FirebaseAuthRepository
 import com.example.data.repository.StudyRepository
+import com.example.data.repository.hasReadableLocalPaperFile
 import com.example.data.repository.StudyScanReader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -932,8 +933,22 @@ class StudyViewModel(application: Application, private val cloudOwnerUid: String
         }
     }
 
-    fun downloadPaperForOffline(paper: QuestionPaperEntity) {
+    fun downloadPaperForOffline(
+        paper: QuestionPaperEntity,
+        onResult: (cached: Boolean) -> Unit = {}
+    ) {
         viewModelScope.launch {
+            // The paper bank promises an offline copy. Never mark a missing file as cached.
+            if (!hasReadableLocalPaperFile(paper)) {
+                val unavailable = paper.copy(isDownloaded = false)
+                repository.updateQuestionPaper(unavailable)
+                if (_selectedPaper.value?.id == paper.id) {
+                    _selectedPaper.value = unavailable
+                }
+                onResult(false)
+                return@launch
+            }
+
             val updated = paper.copy(isDownloaded = true)
             repository.updateQuestionPaper(updated)
             if (_selectedPaper.value?.id == paper.id) {
@@ -945,6 +960,7 @@ class StudyViewModel(application: Application, private val cloudOwnerUid: String
             } catch (e: Exception) {
                 e.printStackTrace()
             }
+            onResult(true)
         }
     }
 

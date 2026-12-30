@@ -19,8 +19,16 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
+import java.io.File
 import java.io.IOException
 import java.util.UUID
+
+/**
+ * A paper is genuinely available offline only when its private app copy exists and is readable.
+ * This keeps the UI's "cached offline" state honest after files are removed or storage is cleared.
+ */
+internal fun hasReadableLocalPaperFile(paper: QuestionPaperEntity): Boolean =
+    paper.storagePath.isNotBlank() && File(paper.storagePath).isFile && File(paper.storagePath).canRead()
 
 class StudyRepository(val appDao: AppDao) {
 
