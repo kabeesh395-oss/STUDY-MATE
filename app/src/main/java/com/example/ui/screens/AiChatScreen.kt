@@ -5,6 +5,8 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -59,6 +61,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -216,6 +219,68 @@ fun AiChatScreen(
     val isPlayingVoice by viewModel.isPlayingVoice.collectAsState()
     val voiceText by viewModel.currentVoiceText.collectAsState()
     val voiceSpeed by viewModel.voiceSpeed.collectAsState()
+
+    var ttsReady by remember { mutableStateOf(false) }
+    val textToSpeech = remember(context) {
+        TextToSpeech(context.applicationContext) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+        }
+    }
+
+    DisposableEffect(textToSpeech) {
+        textToSpeech.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) = Unit
+            override fun onDone(utteranceId: String?) { viewModel.stopVoicePlayback() }
+            override fun onError(utteranceId: String?) { viewModel.stopVoicePlayback() }
+        })
+        onDispose {
+            textToSpeech.stop()
+            textToSpeech.shutdown()
+        }
+    }
+
+    LaunchedEffect(ttsReady, selectedLanguage) {
+        if (ttsReady) {
+            val locale = when (selectedLanguage) {
+                "Tamil", "Tanglish" -> Locale("ta", "IN")
+                else -> Locale.US
+            }
+            textToSpeech.language = locale
+        }
+    }
+
+    fun stopSpeech() {
+        textToSpeech.stop()
+        viewModel.stopVoicePlayback()
+    }
+
+    fun speakSpeech(text: String) {
+        if (!ttsReady) {
+            Toast.makeText(context, "Voice reader is still starting. Try again.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val locale = when (selectedLanguage) {
+            "Tamil", "Tanglish" -> Locale("ta", "IN")
+            else -> Locale.US
+        }
+        val languageResult = textToSpeech.setLanguage(locale)
+        if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+            languageResult == TextToSpeech.LANG_NOT_SUPPORTED
+        ) {
+            Toast.makeText(context, "Voice language is unavailable on this device.", Toast.LENGTH_LONG).show()
+            viewModel.stopVoicePlayback()
+            return
+        }
+        textToSpeech.stop()
+        textToSpeech.setSpeechRate(voiceSpeed)
+        textToSpeech.speak(
+            text,
+            TextToSpeech.QUEUE_FLUSH,
+            null,
+            "studymate-voice-" + System.currentTimeMillis()
+        )
+        viewModel.startVoicePlayback(text)
+    }
 
     // Requirement 4: Quick Prompt Chips
     val quickPrompts = listOf(
@@ -382,7 +447,7 @@ fun AiChatScreen(
                     text = voiceText,
                     isPlaying = isPlayingVoice,
                     speed = voiceSpeed,
-                    onTogglePlay = { viewModel.toggleVoicePlayback(voiceText) },
+                    onTogglePlay = { if (isPlayingVoice) stopSpeech() else speakSpeech(voiceText) },
                     onSpeedChange = { viewModel.setVoiceSpeed(it) }
                 )
             }
@@ -453,7 +518,7 @@ fun AiChatScreen(
                 items(chatMessages) { msg ->
                     ChatMessageBubble(
                         message = msg,
-                        onReadVoice = { viewModel.toggleVoicePlayback(msg.message) },
+                        onReadVoice = { if (isPlayingVoice && voiceText == msg.message) stopSpeech() else speakSpeech(msg.message) },
                         onCopyText = {
                             clipboardManager.setText(AnnotatedString(msg.message))
                             Toast.makeText(context, "Copied response to clipboard", Toast.LENGTH_SHORT).show()

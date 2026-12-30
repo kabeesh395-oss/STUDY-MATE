@@ -843,13 +843,27 @@ class StudyViewModel(application: Application, private val cloudOwnerUid: String
     }
 
     // Voice AI Reader Controls
-    fun toggleVoicePlayback(text: String) {
+    fun startVoicePlayback(text: String) {
         _currentVoiceText.value = text
-        _isPlayingVoice.value = !_isPlayingVoice.value
+        _isPlayingVoice.value = true
+    }
+
+    fun stopVoicePlayback() {
+        _isPlayingVoice.value = false
+    }
+
+    fun toggleVoicePlayback(text: String) {
+        val next = nextVoicePlaybackState(
+            currentText = _currentVoiceText.value,
+            isPlaying = _isPlayingVoice.value,
+            requestedText = text
+        )
+        _currentVoiceText.value = next.text
+        _isPlayingVoice.value = next.isPlaying
     }
 
     fun setVoiceSpeed(speed: Float) {
-        _voiceSpeed.value = speed
+        _voiceSpeed.value = speed.coerceIn(0.5f, 2.0f)
     }
 
     // Gamification & Profile Updates
