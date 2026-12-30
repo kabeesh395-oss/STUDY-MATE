@@ -6,7 +6,7 @@ import org.junit.Test
 class VoicePlaybackStateTest {
     @Test
     fun selectingAnotherReplyStartsItAndSelectingTheSameReplyStopsIt() {
-        val first = nextVoicePlaybackState(null, false, "First answer")
+        val first = nextVoicePlaybackState("", false, "First answer")
         assertEquals(VoicePlaybackState("First answer", true), first)
 
         val second = nextVoicePlaybackState(first.text, first.isPlaying, "Second answer")
