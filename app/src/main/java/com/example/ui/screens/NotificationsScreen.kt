@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,6 +62,12 @@ data class NotificationItemData(
     val section: String // "Today" or "Yesterday"
 )
 
+/**
+ * The app has notification delivery channels, but no persisted in-app inbox yet.
+ * Keep this source empty until real events are stored; never show fabricated history.
+ */
+internal fun availableNotifications(): List<NotificationItemData> = emptyList()
+
 @Composable
 fun NotificationsScreen(
     viewModel: StudyViewModel,
@@ -68,42 +75,7 @@ fun NotificationsScreen(
 ) {
     var selectedTab by remember { mutableStateOf("All") }
 
-    val notificationsList = remember {
-        listOf(
-            NotificationItemData(
-                id = "1",
-                title = "New Study Material",
-                message = "Quantum Mechanics notes have been added.",
-                timestamp = "10:30 AM",
-                isUnread = true,
-                section = "Today"
-            ),
-            NotificationItemData(
-                id = "2",
-                title = "Quiz Reminder",
-                message = "Don't forget! You have a quiz on Electric Circuits.",
-                timestamp = "09:15 AM",
-                isUnread = true,
-                section = "Today"
-            ),
-            NotificationItemData(
-                id = "3",
-                title = "Streak Reward",
-                message = "Great job! You completed your 7 day streak.",
-                timestamp = "Yesterday",
-                isUnread = false,
-                section = "Yesterday"
-            ),
-            NotificationItemData(
-                id = "4",
-                title = "Test Result",
-                message = "You scored 85% in Electronic Devices Test.",
-                timestamp = "Yesterday",
-                isUnread = false,
-                section = "Yesterday"
-            )
-        )
-    }
+    val notificationsList = remember { availableNotifications() }
 
     val filteredList = remember(selectedTab) {
         if (selectedTab == "Unread") {
@@ -157,84 +129,116 @@ fun NotificationsScreen(
                 }
             }
 
-            // Filter Tabs ("All", "Unread")
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(32.dp)
-            ) {
-                listOf("All", "Unread").forEach { tab ->
-                    val isSelected = selectedTab == tab
-                    Column(
+            if (notificationsList.isEmpty()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp)
+                .testTag("notifications_empty_state"),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Notifications,
+                contentDescription = null,
+                tint = ElectricBlue,
+                modifier = Modifier.size(40.dp)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "No notifications yet",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = PrimaryText
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Study reminders and progress alerts will appear here when the app creates them.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = SecondaryText,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    } else {
+        // Filter Tabs ("All", "Unread")
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(32.dp)
+        ) {
+            listOf("All", "Unread").forEach { tab ->
+                val isSelected = selectedTab == tab
+                Column(
+                    modifier = Modifier
+                        .clickable { selectedTab = tab }
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = tab,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isSelected) PrimaryText else SecondaryText,
+                        fontSize = 15.sp
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Box(
                         modifier = Modifier
-                            .clickable { selectedTab = tab }
-                            .padding(vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = tab,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) PrimaryText else SecondaryText,
-                            fontSize = 15.sp
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .width(36.dp)
-                                .height(3.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(if (isSelected) ElectricBlue else Color.Transparent)
-                        )
-                    }
+                            .width(36.dp)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (isSelected) ElectricBlue else Color.Transparent)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Notifications Grouped List
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            val todayItems = filteredList.filter { it.section == "Today" }
+            val yesterdayItems = filteredList.filter { it.section == "Yesterday" }
+
+            if (todayItems.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "Today",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = SecondaryText,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    )
+                }
+                items(todayItems, key = { it.id }) { item ->
+                    NotificationCard(item = item)
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Notifications Grouped List
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                val todayItems = filteredList.filter { it.section == "Today" }
-                val yesterdayItems = filteredList.filter { it.section == "Yesterday" }
-
-                if (todayItems.isNotEmpty()) {
-                    item {
-                        Text(
-                            text = "Today",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = SecondaryText,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(bottom = 4.dp)
-                        )
-                    }
-                    items(todayItems, key = { it.id }) { item ->
-                        NotificationCard(item = item)
-                    }
+            if (yesterdayItems.isNotEmpty()) {
+                item {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Yesterday",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = SecondaryText,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    )
                 }
-
-                if (yesterdayItems.isNotEmpty()) {
-                    item {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Yesterday",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = SecondaryText,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(bottom = 4.dp)
-                        )
-                    }
-                    items(yesterdayItems, key = { it.id }) { item ->
-                        NotificationCard(item = item)
-                    }
+                items(yesterdayItems, key = { it.id }) { item ->
+                    NotificationCard(item = item)
                 }
             }
+        }
+    }
         }
     }
 }
