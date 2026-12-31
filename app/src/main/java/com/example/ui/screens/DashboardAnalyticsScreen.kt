@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.entities.SubjectEntity
 import com.example.ui.components.AnimatedBarChart
 import com.example.ui.components.GlassCard
 import com.example.ui.components.ProgressRing
@@ -53,6 +54,15 @@ import com.example.ui.theme.StatusSuccess
 import com.example.ui.theme.SurfaceDark
 import com.example.ui.viewmodel.StudyViewModel
 
+internal fun availableDailyFocusData(): List<Pair<String, Float>> = emptyList()
+
+internal fun analyticsSubjectProgress(subjects: List<SubjectEntity>): List<Pair<String, Int>> =
+    subjects
+        .filterNot { it.isArchived }
+        .sortedBy { it.displayOrder }
+        .take(4)
+        .map { it.name to it.completionPercentage.coerceIn(0, 100) }
+
 @Composable
 fun DashboardAnalyticsScreen(
     viewModel: StudyViewModel,
@@ -64,6 +74,7 @@ fun DashboardAnalyticsScreen(
     val flashcards by viewModel.flashcards.collectAsState()
     val quizzes by viewModel.quizQuestions.collectAsState()
     val totalItems = notes.size + flashcards.size + quizzes.size
+    val subjectProgress = analyticsSubjectProgress(subjects)
 
     Box(
         modifier = modifier
@@ -117,8 +128,7 @@ fun DashboardAnalyticsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    val studyHrs = if ((userProfile?.streakDays ?: 0) > 0) "${String.format("%.1f", (userProfile?.streakDays ?: 0) * 1.5f)} hrs" else "0.0 hrs"
-                    AnalyticsStatPill("Total Study", studyHrs, if ((userProfile?.streakDays ?: 0) > 0) "+18%" else "0%", Icons.Default.Schedule, Modifier.weight(1f))
+                    AnalyticsStatPill("Total Study", "Not tracked", "No session data", Icons.Default.Schedule, Modifier.weight(1f))
                     AnalyticsStatPill("Subjects", subjects.size.toString(), "In your library", Icons.Default.CheckCircle, Modifier.weight(1f))
                 }
             }
@@ -148,17 +158,16 @@ fun DashboardAnalyticsScreen(
                             color = PrimaryText
                         )
                         Spacer(modifier = Modifier.height(14.dp))
-                        AnimatedBarChart(
-                            data = listOf(
-                                "Mon" to 3.5f / 5f,
-                                "Tue" to 4.2f / 5f,
-                                "Wed" to 2.8f / 5f,
-                                "Thu" to 4.9f / 5f,
-                                "Fri" to 3.9f / 5f,
-                                "Sat" to 5.0f / 5f,
-                                "Sun" to 3.2f / 5f
+                        val dailyFocusData = availableDailyFocusData()
+                        if (dailyFocusData.isEmpty()) {
+                            Text(
+                                text = "Daily focus is not tracked yet.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = SecondaryText
                             )
-                        )
+                        } else {
+                            AnimatedBarChart(data = dailyFocusData)
+                        }
                     }
                 }
             }
@@ -180,10 +189,17 @@ fun DashboardAnalyticsScreen(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        SubjectProgressRow("Artificial Intelligence", 75)
-                        SubjectProgressRow("Software Engineering", 60)
-                        SubjectProgressRow("Python Programming", 90)
-                        SubjectProgressRow("Data Structures", 82)
+                        if (subjectProgress.isEmpty()) {
+                            Text(
+                                text = "Add a subject to see completion progress.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = SecondaryText
+                            )
+                        } else {
+                            subjectProgress.forEach { (name, percent) ->
+                                SubjectProgressRow(name, percent)
+                            }
+                        }
                     }
                 }
             }
