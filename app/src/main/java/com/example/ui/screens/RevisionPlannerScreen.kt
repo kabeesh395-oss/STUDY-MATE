@@ -61,6 +61,8 @@ import com.example.ui.viewmodel.StudyViewModel
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.text.style.TextAlign
 
+internal const val REVISION_REMINDERS_ROUTE = "NOTIFICATIONS"
+
 @Composable
 fun RevisionPlannerScreen(
     viewModel: StudyViewModel,
@@ -123,10 +125,11 @@ fun RevisionPlannerScreen(
                 }
 
                 IconButton(
-                    onClick = {},
+                    onClick = { viewModel.navigateTo(REVISION_REMINDERS_ROUTE) },
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(CardDark)
+                        .testTag("revision_reminders_button")
                 ) {
                     Icon(Icons.Default.Notifications, contentDescription = "Reminders", tint = ElectricBlue)
                 }
