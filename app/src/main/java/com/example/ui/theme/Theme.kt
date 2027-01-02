@@ -51,6 +51,7 @@ private val LightColorScheme = lightColorScheme(
 @Composable
 fun StudyMateTheme(
     themeMode: String = "DARK", // "DARK", "LIGHT", "SYSTEM"
+    immersiveLogin: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val systemInDark = isSystemInDarkTheme()
@@ -65,13 +66,14 @@ fun StudyMateTheme(
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
-            val bgArgb = if (isDark) BgDark.toArgb() else BgLight.toArgb()
+            val bgArgb = if (immersiveLogin) Color.Transparent.toArgb()
+                else if (isDark) BgDark.toArgb() else BgLight.toArgb()
             window.statusBarColor = bgArgb
             window.navigationBarColor = bgArgb
 
             val insetsController = WindowCompat.getInsetsController(window, view)
-            insetsController.isAppearanceLightStatusBars = !isDark
-            insetsController.isAppearanceLightNavigationBars = !isDark
+            insetsController.isAppearanceLightStatusBars = !isDark && !immersiveLogin
+            insetsController.isAppearanceLightNavigationBars = !isDark && !immersiveLogin
         }
     }
 

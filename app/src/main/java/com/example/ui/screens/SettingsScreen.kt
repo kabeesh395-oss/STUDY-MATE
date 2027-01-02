@@ -100,7 +100,7 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     IconButton(
-                        onClick = { viewModel.navigateTo("HOME") },
+                        onClick = { viewModel.navigateBack() },
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(colors.surface)
@@ -119,70 +119,6 @@ fun SettingsScreen(
                 }
             }
 
-            // Profile Card (Reference Design)
-            item {
-                GlassCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { viewModel.navigateTo("PROFILE") },
-                    cornerRadius = 16.dp,
-                    backgroundColor = colors.surface,
-                    borderColor = colors.outline
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.surfaceVariant)
-                                    .border(1.dp, colors.outline, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                androidx.compose.material3.Icon(
-                                    imageVector = androidx.compose.material.icons.Icons.Default.Person,
-                                    contentDescription = "User",
-                                    tint = colors.onSurface,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(14.dp))
-
-                            Column {
-                                Text(
-                                    text = profile?.name?.ifBlank { "Kabeesh N" } ?: "Kabeesh N",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = colors.onSurface,
-                                    fontSize = 15.sp
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "kabeeshn@gmail.com",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant,
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = ">",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
             // Display Theme & Eye Care Switcher
             item {
                 GlassCard(
@@ -197,7 +133,7 @@ fun SettingsScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Display Theme & Eye Care",
+                                text = "Appearance",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -207,7 +143,7 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.height(6.dp))
 
                         Text(
-                            text = "Toggle theme mode to reduce eye strain during late-night study sessions or switch to daylight mode.",
+                            text = "Choose your display theme.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 12.sp

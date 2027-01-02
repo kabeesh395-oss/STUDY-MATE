@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -1426,10 +1427,10 @@ fun UnstopSection(
                         onClick = { onOpenUrl("https://unstop.com") },
                         colors = ButtonDefaults.buttonColors(containerColor = ElectricBlue),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.height(32.dp),
+                        modifier = Modifier.heightIn(min = 48.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp)
                     ) {
-                        Text(evt.status, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(evt.status, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -1587,6 +1588,7 @@ fun OtherCodingPlatformsSection(
 /* ========================================================================= */
 /* CERTIFICATES SECTION                                                     */
 /* ========================================================================= */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun CertificatesSection(onOpenUrl: (String) -> Unit) {
     val providers = listOf(
@@ -1645,13 +1647,14 @@ fun CertificatesSection(onOpenUrl: (String) -> Unit) {
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                Row(
+                androidx.compose.foundation.layout.FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     CertStatPill("Completed", "${completed.size} Certs", StatusSuccess)
                     CertStatPill("In Progress", "${inProgress.size} Active", ElectricBlue)
-                    CertStatPill("Next Recommended", "Azure AI", CyberPurple)
+                    CertStatPill("Next", "Azure AI", CyberPurple)
                 }
             }
         }
@@ -2036,10 +2039,9 @@ fun CareerRoadmapPill(title: String, detail: String, color: Color) {
             .background(Color(0x0DFFFFFF))
             .padding(10.dp)
     ) {
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(title, style = MaterialTheme.typography.bodyMedium, color = SecondaryText, fontSize = 11.sp)
             Text(detail, style = MaterialTheme.typography.bodyMedium, color = color, fontWeight = FontWeight.Bold, fontSize = 11.sp)

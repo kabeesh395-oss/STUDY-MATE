@@ -5,9 +5,9 @@ data class AuthUserModel(
     val name: String = "",
     val email: String = "",
     val photoUrl: String? = null,
-    val college: String = "College of Engineering",
-    val department: String = "Computer Science & Engineering",
-    val semester: String = "Semester 6",
+    val college: String = "Not set",
+    val department: String = "Not set",
+    val semester: String = "Not set",
     val createdAt: Long = System.currentTimeMillis(),
     val isGoogleUser: Boolean = false,
 

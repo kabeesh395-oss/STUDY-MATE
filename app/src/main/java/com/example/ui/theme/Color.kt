@@ -42,3 +42,39 @@ val GlassBlueBorder = Color(0x4D3B82F6)
 
 
 
+
+// Study Desk dashboard palette (separate from the app's established semantic theme).
+internal data class StudyDeskColors(
+    val canvas: Color,
+    val ink: Color,
+    val secondary: Color,
+    val accent: Color,
+    val onAccent: Color,
+    val selected: Color,
+    val toolTint: Color,
+    val track: Color,
+    val divider: Color
+)
+
+internal fun studyDeskColors(dark: Boolean): StudyDeskColors =
+    if (dark) StudyDeskColors(
+        canvas = Color(0xFF10231F),
+        ink = Color(0xFFE6F2E9),
+        secondary = Color(0xFFB5C7BE),
+        accent = Color(0xFFCDF34A),
+        onAccent = Color(0xFF12352A),
+        selected = Color(0xFF385243),
+        toolTint = Color(0xFF46513A),
+        track = Color(0xFF35473F),
+        divider = Color(0xFF3E544A)
+    ) else StudyDeskColors(
+        canvas = Color(0xFFF7F8F3),
+        ink = Color(0xFF093A2B),
+        secondary = Color(0xFF52665C),
+        accent = Color(0xFFC5E629),
+        onAccent = Color(0xFF12352A),
+        selected = Color(0xFFEAF4C1),
+        toolTint = Color(0xFFFFEDAE),
+        track = Color(0xFFE8E8D9),
+        divider = Color(0xFFD9DED1)
+    )

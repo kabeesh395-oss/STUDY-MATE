@@ -1,0 +1,30 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="180dp" android:height="154dp"
+    android:viewportWidth="180" android:viewportHeight="154">
+    <!-- Original lightweight, decorative study desk illustration. -->
+    <path android:fillColor="#00000000" android:strokeColor="#A5C920" android:strokeWidth="1.5"
+        android:pathData="M15,119 C1,102,22 72,58 48 C96 21,150 12,166 35 C182 62,138 114,99 129 C67 144,25 145,15 119 Z"/>
+    <path android:fillColor="#C5E629" android:pathData="M153,5 L157,16 L169,20 L157,24 L153,35 L149,24 L137,20 L149,16 Z"/>
+    <path android:fillColor="#DADAC3" android:pathData="M15,128 Q100,113 164,128 Q105,145 24,137 Z"/>
+    <group android:pivotX="87" android:pivotY="80" android:rotation="-8">
+        <path android:fillColor="#2B5944" android:pathData="M12,36 Q52,22 90,39 Q121,22 159,33 L163,126 Q126,117 92,132 Q55,116 15,130 Z"/>
+        <path android:fillColor="#F5D56B" android:pathData="M120,25 L143,25 L143,55 L120,51 Z"/>
+        <path android:fillColor="#E8DFC7" android:pathData="M18,35 Q55,23 88,40 L90,126 Q55,110 20,122 Z M94,40 Q123,23 153,30 L157,121 Q126,109 94,126 Z"/>
+        <path android:fillColor="#FFF9E9" android:pathData="M20,30 Q53,19 87,36 L89,119 Q53,103 22,116 Z M95,36 Q122,20 151,25 L155,115 Q127,103 95,119 Z"/>
+        <path android:fillColor="#00000000" android:strokeColor="#4C6658" android:strokeWidth="2.5" android:strokeLineCap="round"
+            android:pathData="M84,38 Q92,29 99,38 M85,52 Q93,43 100,52 M85,66 Q93,57 100,66 M86,80 Q94,71 100,80 M86,94 Q94,85 101,94 M87,108 Q95,99 101,108"/>
+        <path android:fillColor="#00000000" android:strokeColor="#BDC0AA" android:strokeWidth="2.3" android:strokeLineCap="round"
+            android:pathData="M30,49 Q51,41 72,47 M31,59 Q48,52 70,57 M32,72 Q49,64 75,70 M33,84 Q51,76 70,81 M113,49 L142,44 M114,65 L143,60 M115,81 L144,76"/>
+        <path android:fillColor="#00000000" android:strokeColor="#85B124" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M108,46 L112,50 L119,40 M33,96 Q49,90 67,93 M34,103 Q43,100 58,101"/>
+        <path android:fillColor="#00000000" android:strokeColor="#BDC0AA" android:strokeWidth="1.5"
+            android:pathData="M105,58 L112,58 L112,65 L105,65 Z M105,74 L112,74 L112,81 L105,81 Z"/>
+    </group>
+    <group android:pivotX="132" android:pivotY="116" android:rotation="40">
+        <path android:fillColor="#E5B84D" android:pathData="M126,87 L138,87 L138,142 L126,142 Z"/>
+        <path android:fillColor="#FCE39A" android:pathData="M126,87 L132,74 L138,87 Z"/>
+        <path android:fillColor="#2E493C" android:pathData="M129,81 L132,74 L135,81 Z"/>
+        <path android:fillColor="#F5D56B" android:pathData="M126,87 L130,87 L130,142 L126,142 Z"/>
+        <path android:fillColor="#E99078" android:pathData="M126,138 L138,138 L138,145 Q132,149 126,145 Z"/>
+    </group>
+</vector>

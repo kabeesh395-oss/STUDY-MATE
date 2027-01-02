@@ -19,9 +19,16 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.firstOrNull
+import java.io.File
 import java.io.IOException
 import java.util.UUID
+
+/**
+ * A paper is genuinely available offline only when its private app copy exists and is readable.
+ * This keeps the UI's "cached offline" state honest after files are removed or storage is cleared.
+ */
+internal fun hasReadableLocalPaperFile(paper: QuestionPaperEntity): Boolean =
+    paper.storagePath.isNotBlank() && File(paper.storagePath).isFile && File(paper.storagePath).canRead()
 
 class StudyRepository(val appDao: AppDao) {
 
@@ -49,12 +56,7 @@ class StudyRepository(val appDao: AppDao) {
     }
 
     suspend fun deleteSubject(subjectId: String) {
-        appDao.deleteSubjectById(subjectId)
-        appDao.deleteUnitsForSubject(subjectId)
-        appDao.deleteNotesForSubject(subjectId)
-        appDao.deleteUploadedFilesForSubject(subjectId)
-        appDao.deleteFlashcardsForSubject(subjectId)
-        appDao.deleteQuizQuestionsForSubject(subjectId)
+        appDao.deleteSubjectWithContent(subjectId)
     }
 
     suspend fun addUnit(unit: UnitEntity) {
@@ -79,6 +81,12 @@ class StudyRepository(val appDao: AppDao) {
         appDao.insertSmartNotesDraft(note, file)
 
     suspend fun updateNote(note: StudyNoteEntity) = appDao.updateNote(note)
+
+    suspend fun completeRevisionReview(
+        noteId: String,
+        now: Long = System.currentTimeMillis(),
+        rewardXp: Int = 20
+    ): Boolean = appDao.completeRevisionReviewAndReward(noteId, now, rewardXp)
 
     fun hasFreeAiSession(): Boolean = OpenRouterFreeClient.hasValidApiKey()
 
@@ -291,42 +299,14 @@ class StudyRepository(val appDao: AppDao) {
 
     }
 
-    // Clear all user data from local database for fresh account creation & logout
+    // User-initiated reset: remove stored study data and initialize the empty profile atomically.
     suspend fun clearAllUserData() {
-        appDao.clearAllSubjects()
-        appDao.clearAllUnits()
-        appDao.clearAllNotes()
-        appDao.clearAllUploadedFiles()
-        appDao.clearAllFlashcards()
-        appDao.clearAllQuizQuestions()
-        appDao.clearAllQuestionPapers()
-        appDao.clearChatHistory()
-        appDao.clearUserProfile()
+        appDao.resetStudyData()
     }
 
-    // Initialize user profile for brand new installation/account without any fake data
-    suspend fun seedInitialDataIfEmpty(context: Context) {
-        val prefs = context.getSharedPreferences("studymate_app_prefs", Context.MODE_PRIVATE)
-        val hasSeeded = prefs.getBoolean("has_seeded_initial_data_v2", false)
-        if (hasSeeded) {
-            return
-        }
-
-        val existingProfile = userProfile.firstOrNull()
-        if (existingProfile == null) {
-            val profile = UserProfileEntity(
-                name = "Student",
-                college = "Not set",
-                department = "Not set",
-                semester = "Not set",
-                semesterProgressPercent = 0,
-                streakDays = 0,
-                xpPoints = 0,
-                coins = 0
-            )
-            appDao.insertOrUpdateProfile(profile)
-        }
-
-        prefs.edit().putBoolean("has_seeded_initial_data_v2", true).apply()
+    // The database is authoritative, not a preference that survives a reset.
+    // INSERT IGNORE avoids replacing an existing profile during concurrent initialization.
+    suspend fun seedInitialDataIfEmpty() {
+        appDao.insertProfileIfAbsent(UserProfileEntity())
     }
 }

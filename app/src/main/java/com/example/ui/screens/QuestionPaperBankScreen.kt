@@ -487,8 +487,14 @@ fun QuestionPaperBankScreen(
                             onOpen = { viewModel.setSelectedPaper(paper) },
                             onBookmarkToggle = { viewModel.toggleBookmarkPaper(paper) },
                             onDownload = {
-                                viewModel.downloadPaperForOffline(paper)
-                                Toast.makeText(context, "Paper cached offline for instant access!", Toast.LENGTH_SHORT).show()
+                                viewModel.downloadPaperForOffline(paper) { cached ->
+                                    val message = if (cached) {
+                                        "Paper cached offline for instant access!"
+                                    } else {
+                                        "Paper file is unavailable. Upload it again to cache offline."
+                                    }
+                                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                }
                             },
                             onRenameClick = {
                                 paperToRename = paper
@@ -511,8 +517,14 @@ fun QuestionPaperBankScreen(
                 onDismiss = { viewModel.setSelectedPaper(null) },
                 onToggleBookmark = { viewModel.toggleBookmarkPaper(paper) },
                 onDownload = {
-                    viewModel.downloadPaperForOffline(paper)
-                    Toast.makeText(context, "Saved offline to device storage!", Toast.LENGTH_SHORT).show()
+                    viewModel.downloadPaperForOffline(paper) { cached ->
+                        val message = if (cached) {
+                            "Saved offline to device storage!"
+                        } else {
+                            "Paper file is unavailable. Upload it again to cache offline."
+                        }
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    }
                 }
             )
         }

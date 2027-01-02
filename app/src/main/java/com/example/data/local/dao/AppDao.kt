@@ -15,6 +15,7 @@ import com.example.data.local.entities.SubjectEntity
 import com.example.data.local.entities.UnitEntity
 import com.example.data.local.entities.UploadedFileEntity
 import com.example.data.local.entities.UserProfileEntity
+import com.example.data.local.completeRevisionReview
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -69,6 +70,17 @@ interface AppDao {
     @Query("DELETE FROM quiz_questions WHERE subjectId = :subjectId")
     suspend fun deleteQuizQuestionsForSubject(subjectId: String)
 
+    // All related rows change together; cancellation or a SQL failure rolls back the deletion.
+    @Transaction
+    suspend fun deleteSubjectWithContent(subjectId: String) {
+        deleteUnitsForSubject(subjectId)
+        deleteNotesForSubject(subjectId)
+        deleteUploadedFilesForSubject(subjectId)
+        deleteFlashcardsForSubject(subjectId)
+        deleteQuizQuestionsForSubject(subjectId)
+        deleteSubjectById(subjectId)
+    }
+
     // Notes
     @Query("SELECT * FROM study_notes WHERE subjectId = :subjectId AND unitId = :unitId ORDER BY uploadedAt DESC")
     fun getNotesForUnit(subjectId: String, unitId: String): Flow<List<StudyNoteEntity>>
@@ -78,6 +90,9 @@ interface AppDao {
 
     @Query("SELECT * FROM study_notes ORDER BY uploadedAt DESC")
     fun getAllNotes(): Flow<List<StudyNoteEntity>>
+
+    @Query("SELECT * FROM study_notes WHERE id = :noteId LIMIT 1")
+    suspend fun getNoteById(noteId: String): StudyNoteEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertNote(note: StudyNoteEntity)
@@ -148,8 +163,29 @@ interface AppDao {
     @Query("SELECT * FROM user_profile WHERE id = 1")
     fun getUserProfile(): Flow<UserProfileEntity?>
 
+    @Query("SELECT * FROM user_profile WHERE id = 1 LIMIT 1")
+    suspend fun getUserProfileSnapshot(): UserProfileEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertOrUpdateProfile(profile: UserProfileEntity)
+
+    @Transaction
+    suspend fun completeRevisionReviewAndReward(noteId: String, now: Long, rewardXp: Int): Boolean {
+        val note = getNoteById(noteId) ?: return false
+        val updated = completeRevisionReview(note, now) ?: return false
+        updateNote(updated)
+        val profile = getUserProfileSnapshot() ?: UserProfileEntity()
+        insertOrUpdateProfile(
+            profile.copy(
+                xpPoints = profile.xpPoints + rewardXp,
+                coins = profile.coins + (rewardXp / 5)
+            )
+        )
+        return true
+    }
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertProfileIfAbsent(profile: UserProfileEntity): Long
 
     // Question Papers
     @Query("SELECT * FROM question_papers ORDER BY uploadDate DESC")
@@ -200,4 +236,18 @@ interface AppDao {
 
     @Query("DELETE FROM user_profile")
     suspend fun clearUserProfile()
+
+    @Transaction
+    suspend fun resetStudyData() {
+        clearAllSubjects()
+        clearAllUnits()
+        clearAllNotes()
+        clearAllUploadedFiles()
+        clearAllFlashcards()
+        clearAllQuizQuestions()
+        clearAllQuestionPapers()
+        clearChatHistory()
+        clearUserProfile()
+        insertProfileIfAbsent(UserProfileEntity())
+    }
 }

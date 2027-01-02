@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import java.security.MessageDigest
 import com.example.data.local.dao.AppDao
 import com.example.data.local.entities.ChatMessageEntity
 import com.example.data.local.entities.FlashcardEntity
@@ -59,6 +60,14 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE study_notes ADD COLUMN revisionStage INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE study_notes ADD COLUMN revisionDueAt INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE study_notes ADD COLUMN revisionCompletedAt INTEGER")
+    }
+}
+
 val MIGRATION_2_3 = object : Migration(2, 3) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("""
@@ -99,30 +108,35 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         UserProfileEntity::class,
         QuestionPaperEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun appDao(): AppDao
 
     companion object {
-        @Volatile
-        private var INSTANCE: AppDatabase? = null
+        const val LEGACY_SHARED_DATABASE = "studymate_db"
+        private val instances = mutableMapOf<String, AppDatabase>()
 
-        fun getInstance(context: Context): AppDatabase {
-            return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
-                    context.applicationContext,
-                    AppDatabase::class.java,
-                    "studymate_db"
-                )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
-                .fallbackToDestructiveMigration()
-                .build()
-                INSTANCE = instance
-                instance
+        /** Null is the device-only workspace, never a cloud owner's cache. */
+        internal fun databaseNameForOwner(ownerUid: String?): String {
+            if (ownerUid == null) return "studymate_device_v2"
+            require(ownerUid.isNotBlank()) { "A cloud workspace requires a verified owner." }
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(ownerUid.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            return "studymate_owner_$digest"
+        }
+
+        fun getInstance(context: Context, ownerUid: String? = null): AppDatabase = synchronized(this) {
+            val name = databaseNameForOwner(ownerUid)
+            instances.getOrPut(name) {
+                // The pre-isolation shared database is preserved untouched. Never guess which
+                // account owned its records or destructively migrate user study materials.
+                Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, name)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .build()
             }
         }
     }
 }
-

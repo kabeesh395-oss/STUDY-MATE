@@ -2,6 +2,7 @@ package com.example
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -17,13 +18,37 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import com.example.data.local.AppDatabase
+import com.example.ui.viewmodel.StudySessionViewModel
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import com.example.ui.components.StudyNavigationDrawer
+import com.example.ui.components.studyDockRoutes
+import kotlinx.coroutines.launch
 import com.example.ui.components.BottomNavBar
 import com.example.ui.screens.AiChatScreen
 import com.example.ui.screens.CareerHubScreen
@@ -59,7 +84,7 @@ import androidx.core.content.ContextCompat
 
 class MainActivity : ComponentActivity() {
 
-    private val viewModel: StudyViewModel by viewModels()
+    private val studySessions: StudySessionViewModel by viewModels()
     private val authViewModel: AuthViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -86,22 +111,76 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
+            val ownerUid by authViewModel.storageOwnerUid.collectAsState()
+            var showLegacyNotice by rememberSaveable {
+                mutableStateOf(getDatabasePath(AppDatabase.LEGACY_SHARED_DATABASE).exists())
+            }
+            key(ownerUid) {
+            val viewModel = remember(ownerUid) { studySessions.model(application, ownerUid) }
             val themeMode by viewModel.themeMode.collectAsState()
 
-            StudyMateTheme(themeMode = themeMode) {
-                val currentScreen by viewModel.currentScreen.collectAsState()
+            val currentScreen by viewModel.currentScreen.collectAsState()
+            StudyMateTheme(themeMode = themeMode, immersiveLogin = currentScreen == "LOGIN") {
                 val bg = androidx.compose.material3.MaterialTheme.colorScheme.background
+                if (showLegacyNotice) {
+                    AlertDialog(
+                        onDismissRequest = { showLegacyNotice = false },
+                        title = { Text("Your old study data is preserved") },
+                        text = { Text("This update keeps each account's study workspace separate. Older unassigned data stays untouched on this device. It is not automatically imported into a new account.") },
+                        confirmButton = { TextButton(onClick = { showLegacyNotice = false }) { Text("Continue") } },
+                    )
+                }
 
+                val drawer = rememberDrawerState(DrawerValue.Closed)
+                val scope = rememberCoroutineScope()
+                val openDrawer: () -> Unit = { scope.launch { drawer.open() } }
+                var compact by remember(currentScreen) { mutableStateOf(false) }
+                val threshold = with(LocalDensity.current) { 24.dp.toPx() }
+                val scrollObserver = remember(currentScreen, threshold) {
+                    object : NestedScrollConnection {
+                        private var travel = 0f
+                        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                            if (consumed.y == 0f) return Offset.Zero
+                            if (consumed.y * travel < 0f) travel = 0f
+                            travel += consumed.y
+                            if (kotlin.math.abs(travel) >= threshold) {
+                                compact = travel < 0f
+                                travel = 0f
+                            }
+                            // Observe, never steal scroll from the active screen.
+                            return Offset.Zero
+                        }
+                    }
+                }
+                BackHandler(enabled = drawer.isOpen || currentScreen !in setOf("HOME", "SPLASH")) {
+                    if (drawer.isOpen) scope.launch { drawer.close() }
+                    else viewModel.navigateBack()
+                }
+                StudyNavigationDrawer(
+                    drawerState = drawer,
+                    onClose = { scope.launch { drawer.close() } },
+                    currentScreen = currentScreen,
+                    onNavigate = { route ->
+                        scope.launch {
+                            drawer.close()
+                            viewModel.navigateTo(route)
+                        }
+                    }
+                ) {
                 Scaffold(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(bg),
+                    contentWindowInsets = if (currentScreen == "LOGIN") WindowInsets(0, 0, 0, 0)
+                        else ScaffoldDefaults.contentWindowInsets,
                     bottomBar = {
                         // Show bottom nav on main navigation screens
-                        if (currentScreen in listOf("HOME", "QUESTION_BANK", "CAREER_HUB", "AI_CHAT", "EXAM_MODE", "QUIZ", "FLASHCARDS", "PROFILE")) {
+                        if (currentScreen in studyDockRoutes) {
                             BottomNavBar(
                                 currentScreen = currentScreen,
-                                onNavigate = { viewModel.navigateTo(it) }
+                                onNavigate = { viewModel.navigateTo(it) },
+                                compact = compact,
+                                onOpenDrawer = openDrawer
                             )
                         }
                     }
@@ -111,6 +190,7 @@ class MainActivity : ComponentActivity() {
                             .fillMaxSize()
                             .padding(innerPadding)
                             .background(bg)
+                            .nestedScroll(scrollObserver)
                     ) {
                         AnimatedContent(
                             targetState = currentScreen,
@@ -128,7 +208,7 @@ class MainActivity : ComponentActivity() {
                         ) { screen ->
                             when (screen) {
                                 "SPLASH" -> SplashScreen(onSplashComplete = { viewModel.navigateTo("HOME") })
-                                "HOME" -> HomeScreen(viewModel = viewModel)
+                                "HOME" -> HomeScreen(viewModel = viewModel, compactNavigation = compact, onOpenDrawer = openDrawer)
                                 "QUESTION_BANK" -> QuestionPaperBankScreen(viewModel = viewModel)
                                 "CAREER_HUB" -> CareerHubScreen(viewModel = viewModel, authViewModel = authViewModel)
                                 "SUBJECT_DETAIL" -> SubjectDetailScreen(viewModel = viewModel)
@@ -146,11 +226,13 @@ class MainActivity : ComponentActivity() {
                                 "NOTIFICATIONS" -> com.example.ui.screens.NotificationsScreen(viewModel = viewModel)
                                 "LOGIN" -> LoginScreen(authViewModel = authViewModel, studyViewModel = viewModel)
                                 "SIGNUP" -> SignUpScreen(authViewModel = authViewModel, studyViewModel = viewModel)
-                                else -> HomeScreen(viewModel = viewModel)
+                                else -> HomeScreen(viewModel = viewModel, compactNavigation = compact, onOpenDrawer = openDrawer)
                             }
                         }
                     }
                 }
+                }
+            }
             }
         }
     }
