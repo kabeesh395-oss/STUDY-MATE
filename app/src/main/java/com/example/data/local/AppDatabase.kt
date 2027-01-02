@@ -60,6 +60,14 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE study_notes ADD COLUMN revisionStage INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE study_notes ADD COLUMN revisionDueAt INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE study_notes ADD COLUMN revisionCompletedAt INTEGER")
+    }
+}
+
 val MIGRATION_2_3 = object : Migration(2, 3) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("""
@@ -100,7 +108,7 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         UserProfileEntity::class,
         QuestionPaperEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -126,7 +134,7 @@ abstract class AppDatabase : RoomDatabase() {
                 // The pre-isolation shared database is preserved untouched. Never guess which
                 // account owned its records or destructively migrate user study materials.
                 Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, name)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
             }
         }

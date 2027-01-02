@@ -82,6 +82,12 @@ class StudyRepository(val appDao: AppDao) {
 
     suspend fun updateNote(note: StudyNoteEntity) = appDao.updateNote(note)
 
+    suspend fun completeRevisionReview(
+        noteId: String,
+        now: Long = System.currentTimeMillis(),
+        rewardXp: Int = 20
+    ): Boolean = appDao.completeRevisionReviewAndReward(noteId, now, rewardXp)
+
     fun hasFreeAiSession(): Boolean = OpenRouterFreeClient.hasValidApiKey()
 
     suspend fun saveUploadedFile(file: UploadedFileEntity) {

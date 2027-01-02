@@ -49,7 +49,11 @@ data class StudyNoteEntity(
     val difficulty: String = "Medium",
     val estimatedMinutes: Int = 15,
     val confidenceScore: Int = 85,
-    val uploadedAt: Long = System.currentTimeMillis()
+    val uploadedAt: Long = System.currentTimeMillis(),
+    // Durable spaced-repetition state. Zero dueAt means the first review is due at upload time.
+    val revisionStage: Int = 0,
+    val revisionDueAt: Long = 0L,
+    val revisionCompletedAt: Long? = null
 )
 
 @Entity(tableName = "uploaded_files")

@@ -883,6 +883,13 @@ class StudyViewModel(application: Application, private val cloudOwnerUid: String
         }
     }
 
+    /** Completes one eligible revision and awards its reward atomically in the owner database. */
+    fun completeRevisionReview(noteId: String) {
+        viewModelScope.launch {
+            repository.completeRevisionReview(noteId)
+        }
+    }
+
     fun updateProfileInfo(name: String, college: String, department: String, semester: String) {
         viewModelScope.launch {
             val p = userProfile.value ?: UserProfileEntity()

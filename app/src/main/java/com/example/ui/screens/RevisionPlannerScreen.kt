@@ -57,6 +57,9 @@ import com.example.ui.theme.StatusSuccess
 import com.example.ui.theme.StatusWarning
 import com.example.ui.theme.SurfaceDark
 import com.example.ui.viewmodel.StudyViewModel
+import com.example.data.local.dueRevisionNotes
+import com.example.data.local.revisionDueAt
+import com.example.data.local.REVISION_DAY_MS
 
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.text.style.TextAlign
@@ -64,9 +67,9 @@ import androidx.compose.ui.text.style.TextAlign
 internal const val REVISION_REMINDERS_ROUTE = "NOTIFICATIONS"
 
 internal fun revisionDueSummary(taskCount: Int): String = when {
-    taskCount <= 0 -> "No topics are due today."
-    taskCount == 1 -> "1 topic is due for a 7-day memory retention refresh."
-    else -> "$taskCount topics are due for a 7-day memory retention refresh."
+    taskCount <= 0 -> "No topics are due right now."
+    taskCount == 1 -> "1 topic is due for review."
+    else -> "$taskCount topics are due for review."
 }
 
 @Composable
@@ -76,14 +79,16 @@ fun RevisionPlannerScreen(
 ) {
     var activeTab by remember { mutableStateOf("TODAY") }
     val allNotes by viewModel.notes.collectAsState()
+    val now = remember { System.currentTimeMillis() }
 
-    val revisionTasks = remember(allNotes) {
-        allNotes.mapIndexed { index, note ->
+    val revisionTasks = remember(allNotes, now) {
+        dueRevisionNotes(allNotes, now).map { note ->
+            val overdueDays = ((now - revisionDueAt(note)) / REVISION_DAY_MS).coerceAtLeast(0)
             RevisionTaskItem(
                 id = note.id,
                 topic = note.title,
-                priority = if (index % 2 == 0) "High Priority" else "Medium Priority",
-                time = "Scheduled Today",
+                priority = if (overdueDays >= 7) "High Priority" else "Medium Priority",
+                time = if (overdueDays == 0L) "Due now" else "${overdueDays} day(s) overdue",
                 isCompleted = false,
                 xp = 20
             )
@@ -205,13 +210,11 @@ fun RevisionPlannerScreen(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(revisionTasks) { task ->
-                        var isChecked by remember { mutableStateOf(task.isCompleted) }
-
+                    items(revisionTasks, key = { it.id }) { task ->
                         GlassCard(
                             modifier = Modifier.fillMaxWidth(),
-                            backgroundColor = if (isChecked) SurfaceDark else CardDark,
-                            borderColor = if (isChecked) StatusSuccess.copy(alpha = 0.4f) else GlassBorder
+                            backgroundColor = CardDark,
+                            borderColor = GlassBorder
                         ) {
                             Row(
                                 modifier = Modifier
@@ -221,14 +224,14 @@ fun RevisionPlannerScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(onClick = {
-                                        isChecked = !isChecked
-                                        if (isChecked) viewModel.addXpPoints(task.xp)
-                                    }) {
+                                    IconButton(
+                                        onClick = { viewModel.completeRevisionReview(task.id) },
+                                        modifier = Modifier.testTag("complete_revision_${task.id}")
+                                    ) {
                                         Icon(
-                                            imageVector = if (isChecked) Icons.Default.CheckCircle else Icons.Default.Schedule,
-                                            contentDescription = "Check",
-                                            tint = if (isChecked) StatusSuccess else ElectricBlue
+                                            imageVector = Icons.Default.Schedule,
+                                            contentDescription = "Complete review",
+                                            tint = ElectricBlue
                                         )
                                     }
 
@@ -239,7 +242,7 @@ fun RevisionPlannerScreen(
                                             text = task.topic,
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (isChecked) SecondaryText else PrimaryText,
+                                            color = PrimaryText,
                                             fontSize = 14.sp
                                         )
                                         Text(
