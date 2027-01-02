@@ -63,6 +63,12 @@ import androidx.compose.ui.text.style.TextAlign
 
 internal const val REVISION_REMINDERS_ROUTE = "NOTIFICATIONS"
 
+internal fun revisionDueSummary(taskCount: Int): String = when {
+    taskCount <= 0 -> "No topics are due today."
+    taskCount == 1 -> "1 topic is due for a 7-day memory retention refresh."
+    else -> "$taskCount topics are due for a 7-day memory retention refresh."
+}
+
 @Composable
 fun RevisionPlannerScreen(
     viewModel: StudyViewModel,
@@ -168,7 +174,7 @@ fun RevisionPlannerScreen(
                             fontSize = 14.sp
                         )
                         Text(
-                            text = "3 topics are due for 7-day memory retention refresh.",
+                            text = revisionDueSummary(revisionTasks.size),
                             style = MaterialTheme.typography.bodyMedium,
                             color = SecondaryText,
                             fontSize = 12.sp
